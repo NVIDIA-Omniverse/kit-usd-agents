@@ -23,37 +23,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+from isaacsim_fns.config import DEFAULT_EMBEDDER_BACKEND, ENV_EMBEDDER_BACKEND, ENV_LOCAL_EMBEDDER_URL
+
 from . import _get_version
 
 
-def _print_backend_config_banner(uses_reranker: bool = True) -> None:
-    """Echo the resolved embedder/reranker backend config at startup.
-
-    Background: the LocalEmbedder/LocalReranker are constructed lazily on
-    the first MCP tool call, so the factory's own "Creating embedder..." and
-    "Using local embedder at..." log lines don't appear in ``docker logs``
-    until a tool fires. That left QA unable to tell whether the .env was
-    forwarded correctly without first invoking a tool from Cursor. This banner
-    prints the resolved env-var snapshot eagerly so operators can verify
-    backend selection immediately after ``docker compose up``.
-    """
-    embedder_backend = os.environ.get("KIT_EMBEDDER_BACKEND", "nvidia_api")
-    embedder_url = os.environ.get("KIT_LOCAL_EMBEDDER_URL", "")
-    reranker_backend = os.environ.get("KIT_RERANKER_BACKEND", "nvidia_api")
-    reranker_url = os.environ.get("KIT_LOCAL_RERANKER_URL", "")
+def _print_backend_config_banner() -> None:
+    """Report the embedder before lazy initialization on the first search."""
+    embedder_backend = os.environ.get(ENV_EMBEDDER_BACKEND, DEFAULT_EMBEDDER_BACKEND)
+    embedder_url = os.environ.get(ENV_LOCAL_EMBEDDER_URL, "")
 
     sep = "=" * 74
     print(sep)
     print(f"[mcp-startup] Embedder backend: {embedder_backend}")
     if embedder_backend == "local" and embedder_url:
         print(f"[mcp-startup] Using local embedder at {embedder_url}")
-    if uses_reranker:
-        print(f"[mcp-startup] Reranker backend: {reranker_backend}")
-        if reranker_backend == "local" and reranker_url:
-            print(f"[mcp-startup] Using local reranker at {reranker_url}")
-    else:
-        print("[mcp-startup] NOTE: isaacsim-mcp uses the embedder only — the reranker")
-        print("[mcp-startup]       env vars are accepted but not exercised by current tools.")
     print(sep)
 
 
@@ -138,7 +122,7 @@ def main():
     )
 
     print(f"Starting MCP server on port {port}...")
-    _print_backend_config_banner(uses_reranker=False)
+    _print_backend_config_banner()
     if is_dev_mode:
         print("Development server will use verbose logging and localhost binding")
 

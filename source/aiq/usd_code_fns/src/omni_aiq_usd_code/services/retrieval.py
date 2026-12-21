@@ -72,22 +72,27 @@ class Retriever:
                 if not self._verify_faiss_index_integrity(load_path):
                     raise ValueError(f"FAISS index integrity check failed for {load_path}")
 
-                from ..utils.faiss_safe import load_faiss_safe
-
-                self.vectordb = load_faiss_safe(
-                    load_path,
-                    self.embedder,
-                )
-                self.retriever = self.vectordb.as_retriever(
-                    search_type="similarity",
-                    search_kwargs={"k": top_k},
-                )
-
-                # Optional hybrid path via ovgenai-retrieval (OVAI_RETRIEVAL_MODE=hybrid)
+                from ..utils.faiss_safe import check_manifest_embedding_model, load_faiss_safe
                 from ..utils.hybrid_shim import maybe_load_hybrid
 
+                # Optional hybrid path via ovgenai-retrieval (OVAI_RETRIEVAL_MODE=hybrid).
+                # It holds its own copy of the index and docstore, so the LangChain store
+                # is only loaded as the fallback; loading both doubles memory.
+                check_manifest_embedding_model(load_path, self.embedder)
                 self._hybrid = maybe_load_hybrid(load_path, self.embedder, top_k=top_k)
-                logger.info(f"Successfully loaded FAISS index from {load_path}")
+                if self._hybrid is None:
+                    self.vectordb = load_faiss_safe(
+                        load_path,
+                        self.embedder,
+                    )
+                    self.retriever = self.vectordb.as_retriever(
+                        search_type="similarity",
+                        search_kwargs={"k": top_k},
+                    )
+                logger.info(
+                    f"Successfully loaded FAISS index from {load_path} "
+                    f"(mode={'hybrid' if self._hybrid is not None else 'semantic'})"
+                )
             except Exception as e:
                 logger.error(f"Failed to load FAISS index from {load_path}: {e}")
                 raise

@@ -121,7 +121,7 @@ async def search_code_examples(query: str, top_k: int = 20) -> Dict[str, Any]:
             error_msg = (
                 f"Code example search timed out after {timeout_sec:.0f}s "
                 "(includes first-time FAISS/embedder init and embedding HTTP). "
-                "Check NVIDIA_API_KEY, network, KIT_EMBEDDER_BACKEND=local + KIT_LOCAL_EMBEDDER_URL, "
+                "Check INFERENCE_HUB_API_KEY, network, KIT_EMBEDDER_BACKEND=local + KIT_LOCAL_EMBEDDER_URL, "
                 "NVIDIA_EMBEDDING_REQUEST_TIMEOUT_SEC, and ISAACSIM_CODE_SEARCH_TIMEOUT_SEC."
             )
             logger.error(error_msg)

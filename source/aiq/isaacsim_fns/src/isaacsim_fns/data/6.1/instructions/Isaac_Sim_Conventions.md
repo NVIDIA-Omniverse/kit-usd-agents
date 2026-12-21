@@ -1,5 +1,11 @@
 # Isaac Sim Conventions
 
+Source: Isaac Sim 6.1.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.1.0/)
+
+<!-- page: reference_material/reference_conventions | Isaac Sim Conventions -->
+
+# Isaac Sim Conventions
+
 This section provides a reference for the units, representations, and coordinate conventions used within NVIDIA Isaac Sim.
 
 ## Default Units
@@ -13,10 +19,10 @@ This section provides a reference for the units, representations, and coordinate
 | Force | Newton |  |
 | Frequency | Hertz |  |
 | Linear Drive Stiffness | \(kg/s^2\) |  |
-| Angular Drive Stiffness | \((kg\*m^2)/(s^2\*angle)\) |  |
+| Angular Drive Stiffness | \((kg*m^2)/(s^2*angle)\) |  |
 | Linear Drive Damping | \(kg/s\) |  |
-| Angular Drive Damping | \((kg\*m^2)/(s\*angle)\) |  |
-| Diagonal of Inertia | \((kg\*m^2)\) |  |
+| Angular Drive Damping | \((kg*m^2)/(s*angle)\) |  |
+| Diagonal of Inertia | \((kg*m^2)\) |  |
 
 ## Default Rotation Representations
 
@@ -38,7 +44,7 @@ This section provides a reference for the units, representations, and coordinate
 | PhysX | Radians |
 | Dynamic Control | Radians |
 
-Note
+**Note**
 
 UI elements that show attributes from USD should always display angles in Degrees, even if the value comes from Physics.
 
@@ -65,7 +71,7 @@ NVIDIA Isaac Sim follows the right-handed coordinate conventions.
 | Up | +Y |  |
 | Forward | -Z |  |
 
-Note
+**Note**
 
 **Isaac Sim to ROS Conversion**: To convert from Isaac Sim Camera Coordinates to ROS Camera Coordinates, rotate 180 degrees about the X-Axis.
 
@@ -81,18 +87,15 @@ Cameras in Isaac Sim are subject to three different types of axes definition, de
 
 ### World Axes
 
-The world axes uses the +X forward, +Z up convention. The origin of the world prim is always represented in the World axes.
-The camera prim, represented in the world axes, is shown in the figure below.
+The world axes uses the +X forward, +Z up convention. The origin of the world prim is always represented in the World axes. The camera prim, represented in the world axes, is shown in the figure below.
 
 ### USD Axes
 
-In the computer graphics community, the USD convention is used. The USD axes uses the [+Y up, -Z forward convention](https://openusd.org/dev/api/class_usd_geom_camera.html). In an Isaac Sim application, the Property panel displays the poses of objects in the USD stage. The poses of all objects in the stage are displayed in the world axes, with the exception of camera prims, which is displayed in the +Y up, -Z forward convention. Therefore, this convention is referred to as USD Axes in the context of camera prims.
-The camera prim, represented in the USD axes convention, is shown in the figure below.
+In the computer graphics community, the USD convention is used. The USD axes uses the [+Y up, -Z forward convention](https://openusd.org/dev/api/class_usd_geom_camera.html). In an Isaac Sim application, the Property panel displays the poses of objects in the USD stage. The poses of all objects in the stage are displayed in the world axes, with the exception of camera prims, which is displayed in the +Y up, -Z forward convention. Therefore, this convention is referred to as USD Axes in the context of camera prims. The camera prim, represented in the USD axes convention, is shown in the figure below.
 
 ### ROS Axes
 
-The ROS axes uses the [-Y up, +Z forward convention](https://www.ros.org/reps/rep-0103.html#suffix-frames). Therefore, any camera data including transforms published to ROS 2( [ROS 2 Cameras](ROS_2.md) ) will be represented in this convention.
-The camera prim, represented in the ROS axes convention, is shown in the figure below.
+The ROS axes uses the [-Y up, +Z forward convention](https://www.ros.org/reps/rep-0103.html#suffix-frames). Therefore, any camera data including transforms published to ROS 2( [ROS 2 Cameras](ROS_2.md) ) will be represented in this convention. The camera prim, represented in the ROS axes convention, is shown in the figure below.
 
 ### Transforms Between These Frames
 

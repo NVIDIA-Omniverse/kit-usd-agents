@@ -12,6 +12,7 @@
 import asyncio
 import logging
 import os
+import threading
 from typing import Any, Dict, Optional
 
 from ..config import DEFAULT_RERANK_KNOWLEDGE, FAISS_KNOWLEDGE_INDEX_PATH, get_effective_api_key
@@ -23,6 +24,8 @@ _DEFAULT_KNOWLEDGE_SEARCH_TIMEOUT_SEC = 120.0
 
 _knowledge_retriever: Optional[Retriever] = None
 _retriever_initialized = False
+_retriever_config_key: Optional[tuple] = None
+_retriever_lock = threading.Lock()
 
 
 def _knowledge_search_timeout_sec() -> float:
@@ -37,14 +40,22 @@ def _knowledge_search_timeout_sec() -> float:
 
 
 def _initialize_retriever(embedding_config: Optional[Dict[str, Any]] = None):
-    global _knowledge_retriever, _retriever_initialized
-    if _retriever_initialized and not embedding_config:
-        return
-    if FAISS_KNOWLEDGE_INDEX_PATH.exists():
-        _knowledge_retriever = Retriever(embedding_config=embedding_config, load_path=str(FAISS_KNOWLEDGE_INDEX_PATH))
-    else:
-        logger.warning(f"FAISS knowledge index not found at {FAISS_KNOWLEDGE_INDEX_PATH}")
-    _retriever_initialized = True
+    """Load the knowledge retriever once per embedding config instead of on every call."""
+    global _knowledge_retriever, _retriever_initialized, _retriever_config_key
+    config_key = tuple(sorted((embedding_config or {}).items()))
+    with _retriever_lock:
+        if _retriever_initialized and config_key == _retriever_config_key:
+            return
+        # Drop the old index first so a config change never holds two copies in memory.
+        _knowledge_retriever = None
+        if FAISS_KNOWLEDGE_INDEX_PATH.exists():
+            _knowledge_retriever = Retriever(
+                embedding_config=embedding_config, load_path=str(FAISS_KNOWLEDGE_INDEX_PATH)
+            )
+        else:
+            logger.warning(f"FAISS knowledge index not found at {FAISS_KNOWLEDGE_INDEX_PATH}")
+        _retriever_config_key = config_key
+        _retriever_initialized = True
 
 
 def _blocking_search(

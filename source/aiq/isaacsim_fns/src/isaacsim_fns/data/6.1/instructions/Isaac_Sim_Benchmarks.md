@@ -1,184 +1,137 @@
 # Isaac Sim Benchmarks
 
-Attention
+Source: Isaac Sim 6.1.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.1.0/)
 
-Benchmark KPIs will be updated with the official Isaac Sim 6.0.0 GA release.
+<!-- page: reference_material/benchmarks | Isaac Sim Benchmarks -->
 
-This page contains key performance indicators (KPIs) for Isaac Sim, captured across
-different reference hardware and measured using the `isaacsim.benchmark.services` extension. It also
-contains a guide on how to collect the same KPIs on your hardware, to compare to our published
-performance specs.
+# Isaac Sim Benchmarks
+
+This page contains key performance indicators (KPIs) for Isaac Sim, captured across different reference hardware and measured using the `isaacsim.benchmark.services` extension. It also contains a guide on how to collect the same KPIs on your hardware, to compare to our published performance specs.
 
 ## GPU-Independent KPIs
 
 These KPIs measure Isaac Sim performance independent of the GPU on which Isaac Sim is running.
 
-Note
+**Note**
 
 These KPIs were measured on a standardized reference machine using an Intel i9-14900k CPU and 32GB of DDR5 RAM.
 
-GPU-Independent KPIs
-
 | Name | Definition | Units | Value |
 | --- | --- | --- | --- |
-| Binary package size (Windows) | Size of Windows binary package | GB | 7.37 |
-| Binary package size (Linux) | Size of Linux binary package | GB | 8.17 |
-| Docker container size | Size of Docker container before extraction on [NGC](https://ngc.nvidia.com/catalog/containers/nvidia:isaac-sim) | GB |  |
+| Binary package size (Windows) | Size of Windows binary package | GB | 9.66 |
+| Binary package size (Linux) | Size of Linux binary package | GB | 12.42 |
+| Docker container size | Size of Docker container before extraction on [NGC](https://ngc.nvidia.com/catalog/containers/nvidia:isaac-sim) | GB | 9.97 |
 | `pip` package size | Size of `pip` package as downloaded | GB |  |
-| Startup time (async) | Time from launching Isaac Sim executable to `app ready` appearing in logs | seconds | 31.472 [[1]](#id5)   6.31 [[2]](#id6) |
-| Startup time (non-async) | Time from initializing `SimulationApp` in standalone Python to `app ready` appearing in logs | seconds | 263 [[3]](#id7)   4.43 [[4]](#id8) |
+| Startup time (async) | Time from launching Isaac Sim executable to `app ready` appearing in logs | seconds | 31.472 [[1]](Isaac_Sim_Benchmarks.md) 6.31 [[2]](Isaac_Sim_Benchmarks.md) |
+| Startup time (non-async) | Time from initializing `SimulationApp` in standalone Python to `app ready` appearing in logs | seconds | 263 [[3]](Isaac_Sim_Benchmarks.md) 4.43 [[4]](Isaac_Sim_Benchmarks.md) |
 
-[[1](#id1)]
+[[1](Isaac_Sim_Benchmarks.md)]
 
 Includes shader installation, which is typically one-time when shaders are cached.
 
-[[2](#id2)]
+[[2](Isaac_Sim_Benchmarks.md)]
 
 Startup time (async) using cached shaders.
 
-[[3](#id3)]
+[[3](Isaac_Sim_Benchmarks.md)]
 
 Includes shader installation, which is typically one-time when shaders are cached.
 
-[[4](#id4)]
+[[4](Isaac_Sim_Benchmarks.md)]
 
 Startup time (non-async) using cached shaders.
 
 ## GPU-Dependent KPIs
 
-These KPIs measure Isaac Sim performance on reference hardware, including
-frame rate for benchmark scenes and render rate for specific sensor combinations.
-KPIs are reported as the average KPI value across 600 frames.
+These KPIs measure Isaac Sim performance on reference hardware, including frame rate for benchmark scenes and render rate for specific sensor combinations. KPIs are reported as the average KPI value across 600 frames.
 
-Note
+**Note**
 
-For detailed explanations of each KPI, see [Measuring KPIs on Local Hardware](#isaac-sim-benchmarks-measuring-kpis). Instructions on how to measure the KPIs on local hardware as well as relevant optimization tips for similar workflows are provided.
+For detailed explanations of each KPI, refer to [Measuring KPIs on Local Hardware](Isaac_Sim_Benchmarks.md). Instructions on how to measure the KPIs on local hardware as well as relevant optimization tips for similar workflows are provided.
 
 ### Workstation GPUs
 
-GeForce RTX 4080 Super
+**GeForce RTX 5080**
 
-Note
+**Note**
 
-These KPIs were measured on a standardized reference machine using an Intel Core Ultra 9 285K CPU and 32GB of DDR5 RAM.
-
-Hardware-Dependent KPIs
+These KPIs were measured on a standardized reference machine using an Intel Core Ultra 9 285K CPU and 64 GB of DDR5 RAM.
 
 | Name | Definition | Units | Windows | Ubuntu |
 | --- | --- | --- | --- | --- |
-| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 40.7 | 49.6 |
-| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 229.36 | 210.53 |
-| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 52.91 | 59.28 |
-| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 41.72 | 42.97 |
-| ROS2 render & publishing speed | Frame rate rendered and published via [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per Second | 14.41 | 12.45 |
-| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 6.20 | 8.59 |
-| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 4.14 | 6.70 |
+| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 30.42 | 28.96 |
+| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 196.46 | 180.83 |
+| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 32.62 | 37.48 |
+| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 55.99 | 69.74 |
+| ROS2 render & publishing speed | Frame rate rendered and published using [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 28.08 | 33.22 |
+| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 28.88 | 43.21 |
+| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 9.16 | 14.54 |
 
-GeForce RTX 5080
+**RTX PRO 6000 Blackwell**
 
-Note
+**Note**
 
-These KPIs were measured on a standardized reference machine using an Intel i9-14900k CPU and 32GB of DDR5 RAM.
-
-Hardware-Dependent KPIs
+These KPIs were measured on a standardized reference machine using an Intel Core Ultra 9 285K CPU and 64 GB of DDR5 RAM.
 
 | Name | Definition | Units | Windows | Ubuntu |
 | --- | --- | --- | --- | --- |
-| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 35.58 | 34.28 |
-| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 259.07 | 241.55 |
-| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 42.11 | 44.76 |
-| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 32.85 | 49.70 |
-| ROS2 render & publishing speed | Frame rate rendered and published via [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 16.25 | 17.24 |
-| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 6.29 | 8.52 |
-| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 4.93 | 6.76 |
-
-RTX PRO 6000 Blackwell
-
-Note
-
-These KPIs were measured on a standardized reference machine using an Intel i9-14900k CPU and 32GB of DDR5 RAM.
-
-Hardware-Dependent KPIs
-
-| Name | Definition | Units | Windows | Ubuntu |
-| --- | --- | --- | --- | --- |
-| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 37.82 | 32.84 |
-| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 259.07 | 333.33 |
-| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 41.20 | 45.54 |
-| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 47.87 | 72.28 |
-| ROS2 render & publishing speed | Frame rate rendered and published via [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 17.65 | 21.43 |
-| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 6.71 | 8.52 |
-| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 4.98 | 8.47 |
+| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 31.63 | 29.78 |
+| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 191.94 | 178.25 |
+| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 32.40 | 36.82 |
+| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 54.44 | 70.42 |
+| ROS2 render & publishing speed | Frame rate rendered and published using [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 38.27 | 47.94 |
+| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 29.41 | 40.30 |
+| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 9.65 | 14.52 |
 
 ### Server GPUs
 
-A40
+**L40**
 
-Note
+**Note**
 
-These KPIs were measured on a standardized OVX machine using 2x Intel 8362 CPU and 1024GB of DDR4 RAM, on Ubuntu 24.04.
-Some KPIs are measured on multi-GPU configurations, typically for 2, 4, or 8 GPUs.
+These KPIs were measured on a standardized OVX machine using two Intel Xeon Platinum 8362 CPUs and 1,024 GB of DDR4 RAM on Ubuntu 24.04. Some KPIs are measured on multi-GPU configurations, typically for 1, 4, or 8 GPUs.
 
-Hardware-Dependent KPIs by GPU Count
+| Name | Definition | Units | x1 | x4 | x8 |
+| --- | --- | --- | --- | --- | --- |
+| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 123.21 | 133.72 | 138.89 |
+| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 122.25 | 101.42 | 86.36 |
+| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 32.82 | 33.73 | 31.98 |
+| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 49.02 | 47.35 | 42.88 |
+| ROS2 render & publishing speed | Frame rate rendered and published using [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 31.89 | 32.66 | 32.95 |
+| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 25.92 | 19.57 | 16.11 |
+| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 9.26 | 8.79 | 8.05 |
 
-| Name | Definition | Units | x1 | x2 | x4 | x8 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 89.4 | 91.23 | 87.61 | 113.25 |
-| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 117.40 | 116.82 | 112.36 | 121.82 |
-| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 31.3 | 32.7 | 31.6 | 31.9 |
-| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 25.33 | 42.14 | 59.95 | 59.92 |
-| ROS2 render & publishing speed | Frame rate rendered and published via [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 7.28 | 14.23 | 23.05 | 26.51 |
-| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 3.91 | 3.85 | 3.82 | 3.74 |
-| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 3.18 | 3.21 | 3.16 | 3.12 |
+**RTX PRO 6000 Blackwell Server Edition**
 
-L40
+**Note**
 
-Note
+KPIs for this GPU are pending.
 
-These KPIs were measured on a standardized OVX machine using 2x Intel 8362 CPU and 1024GB of DDR4 RAM, on Ubuntu 24.04.
-Some KPIs are measured on multi-GPU configurations, typically for 2, 4, or 8 GPUs.
-
-Hardware-Dependent KPIs by GPU Count
-
-| Name | Definition | Units | x1 | x2 | x4 | x8 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 98.96 | 95.81 | 89.36 | 87.71 |
-| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 236.41 | 237.53 | 225.73 | 175.75 |
-| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 47.7 | 46.8 | 47.6 | 46.8 |
-| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 50.08 | 78.86 | 79.62 | 70.67 |
-| ROS2 render & publishing speed | Frame rate rendered and published via [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 15.21 | 23.84 | 28.71 | 29.35 |
-| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 3.94 | 3.83 | 3.79 | 3.77 |
-| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 3.2 | 3.15 | 3.15 | 3.12 |
-
-RTX PRO 6000 Blackwell Server Edition
-
-Hardware-Dependent KPIs by GPU Count
-
-| Name | Definition | Units | x1 | x2 | x4 | x8 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds | 94.23 | 92.51 | 95.57 | 91.75 |
-| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second | 177.94 | 139.86 | 161.29 | 146.20 |
-| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz | 44.63 | 45.17 | 46.62 | 46.21 |
-| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second | 50.08 | 78.86 | 79.62 | 70.67 |
-| ROS2 render & publishing speed | Frame rate rendered and published via [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second | 16.77 | 26.49 | 28.94 | 30.08 |
-| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second | 6.41 | 6.36 | 6.36 | 6.36 |
-| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second | 5.21 | 5.08 | 4.95 | 4.86 |
+| Name | Definition | Units | x1 | x4 | x8 |
+| --- | --- | --- | --- | --- | --- |
+| Full Warehouse Sample Scene Load Time | Wall-clock time to load Full Warehouse Sample Scene | Seconds |  |  |  |
+| Full Warehouse Sample Scene FPS | Frame rate of Full Warehouse Sample Scene | Frames per second |  |  |  |
+| Physics steps per second | Number of physics steps executed per wall-clock second with 10 O3dyn robots | Hz |  |  |  |
+| Isaac ROS Sample Scene FPS | Frame rate of Isaac ROS Sample Scene | Frames per second |  |  |  |
+| ROS2 render & publishing speed | Frame rate rendered and published using [ROS2 bridge](ROS_2.md) from Nova Carter ROS asset, per wall-clock second | Frames per second |  |  |  |
+| SDG images per second (simple) | Images rendered by SDG per second, with only RGBD annotators enabled, per wall-clock second | Images per second |  |  |  |
+| SDG images per second (complex) | Images rendered by SDG per second, with all annotators enabled, per wall-clock second | Images per second |  |  |  |
 
 ## Measuring KPIs on Local Hardware
 
-Isaac Sim KPIs can be measured using the Python scripts provided in `standalone_examples/benchmarks`. Select a category below to see benchmark details, commands, and configuration options as well as optimization tips for similar workflows.
+Isaac Sim KPIs can be measured using the Python scripts provided in `standalone_examples/benchmarks`. Select a category below to review benchmark details, commands, and configuration options as well as optimization tips for similar workflows.
 
 More specific optimization guidance can be found in the [Isaac Sim Performance Optimization Handbook](Isaac_Sim_Performance_Optimization_Handbook.md).
 
-Note
+**Note**
 
 Commands are provided in `bash` syntax (for Ubuntu). For Windows, replace `.sh` with `.bat` and `\` for multiline commands to `` ` ``.
 
-Startup & Loading
+**Startup & Loading**
 
 Benchmarks for measuring application initialization and scene loading performance.
 
-Startup Time (Async)
+**Startup Time (Async)**
 
 **Purpose:** Measure Isaac Sim initialization time in headless mode without blocking operations.
 
@@ -186,20 +139,20 @@ Startup Time (Async)
 
 **Command:**
 
-```python
+```bash
 ./isaac-sim.sh --no-window --/app/quitAfter=200 --/app/file/ignoreUnsavedOnExit=1 \
   --enable isaacsim.benchmark.services
 ```
 
 **Interpreting Results:** Look for the following in the console output:
 
-```python
+```text
 [INFO] Runtime for phase: startup = 15234 ms
 ```
 
 **Typical Values:** 10-30 seconds depending on hardware and system configuration.
 
-Startup Time (Non-Async)
+**Startup Time (Non-Async)**
 
 **Purpose:** Measure Isaac Sim initialization time with synchronous loading using the Python API.
 
@@ -207,7 +160,7 @@ Startup Time (Non-Async)
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/api/isaacsim.simulation_app/hello_world.py \
   --enable isaacsim.benchmark.services
 ```
@@ -216,7 +169,7 @@ Startup Time (Non-Async)
 
 **Comparison:** Non-async startup is typically slower than async due to synchronous loading.
 
-Full Warehouse Load Time + FPS
+**Full Warehouse Load Time + FPS**
 
 **Purpose:** Measure scene loading performance and rendering FPS for complex warehouse environment.
 
@@ -224,18 +177,18 @@ Full Warehouse Load Time + FPS
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_scene_loading.py \
   --env-url /Isaac/Environments/Simple_Warehouse/full_warehouse.usd
 ```
 
 **Configuration:**
 
-* Environment: full warehouse sample scene
+- Environment: full warehouse sample scene
 
 **Interpreting Results:**
 
-```python
+```text
 [INFO] Runtime for phase: loading = 8123 ms
 [INFO] Mean FPS for phase: benchmark = 45.2
 ```
@@ -248,7 +201,7 @@ Full Warehouse Load Time + FPS
 2. Disable material loading to reduce initial loading time (`--/app/renderer/skipMaterialLoading=1`).
 3. Reduce rendering quality to increase runtime FPS.
 
-Isaac ROS Sample Scene Load Time + FPS
+**Isaac ROS Sample Scene Load Time + FPS**
 
 **Purpose:** Measure load time and runtime performance in stages with the ROS2 bridge enabled.
 
@@ -258,14 +211,14 @@ Isaac ROS Sample Scene Load Time + FPS
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_scene_loading.py \
   --env-url /Isaac/Samples/ROS2/Scenario/carter_warehouse_apriltags_worker.usd
 ```
 
 **Interpreting Results:**
 
-```python
+```text
 [INFO] Runtime for phase: loading = 8556 ms
 [INFO] Mean FPS for phase: benchmark = 38.7
 ```
@@ -278,11 +231,11 @@ Isaac ROS Sample Scene Load Time + FPS
 
 **Multi-GPU:** Loading time is not impacted by the number of GPUs. Runtime FPS for this benchmark scales with GPU count - optimal GPU count is hardware dependent but typically 4 or 8 GPUs.
 
-Workflow Performance
+**Workflow Performance**
 
 Benchmarks for measuring physics computation, rendering speed, and overall simulation performance.
 
-Physics Steps per Second
+**Physics Steps per Second**
 
 **Purpose:** Measure physics simulation performance and compare CPU vs GPU physics backends for a complex robot.
 
@@ -292,17 +245,17 @@ Physics Steps per Second
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_robots_o3dyn.py \
   --num-robots 10 --num-gpus 1
 ```
 
 **Configurations:**
 
-* Robot Count
-* Physics Backend (CPU: numpy, GPU: torch, warp)
+- Robot Count
+- Physics Backend (CPU: numpy, GPU: torch, warp)
 
-```python
+```bash
 # CPU Physics
 ./python.sh standalone_examples/benchmarks/benchmark_robots_o3dyn.py \
   --num-robots 2 --physics numpy
@@ -314,7 +267,7 @@ Physics Steps per Second
 
 **Interpreting Results:**
 
-```python
+```text
 Mean FPS: 51.706 FPS
 ```
 
@@ -326,20 +279,20 @@ Given a physics dt of `1/60`, the physics steps per second is equivalent to the 
 
 1. Select the appropriate physics backend for the workload. It’s recommended to test with both backends to determine the optimal choice.
 
-> * CPU Physics: Low robot count and/or low complexity robots + scenes
-> * GPU Physics: Higher robot counts and/or higher complexity robots + scenes
+- *CPU Physics:* Low robot count and/or low complexity robots + scenes
+- *GPU Physics:* Higher robot counts and/or higher complexity robots + scenes
 
 2. Reduce the complexity of the robot by disabling unnecessary colliders, joints, and other components. Similarly decrease the complexity of the scene.
 
-**Performance Scaling:** The O3dyn robot is a good example to see how CPU and GPU physics performance scales with the number of robots and the complexity of the robots.
+**Performance Scaling:** The O3dyn robot is a good example to review how CPU and GPU physics performance scales with the number of robots and the complexity of the robots.
 
-* 1-4 robots: CPU physics is faster
-* ~5 robots: CPU and GPU physics are comparable (hardware-dependent)
-* 6+ robots: GPU physics is faster
+- 1-4 robots: CPU physics is faster
+- ~5 robots: CPU and GPU physics are comparable (hardware-dependent)
+- 6+ robots: GPU physics is faster
 
 **Multi-GPU:** GPU physics performance does not scale with GPU count as PhysX runs on a single GPU.
 
-Rendering Speed
+**Rendering Speed**
 
 **Purpose:** Measure pure rendering performance with no additional physics computation.
 
@@ -349,20 +302,20 @@ Rendering Speed
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_camera.py \
   --num-cameras 2 --resolution 1280 720 --num-gpus 1
 ```
 
 **Configurations:**
 
-* Camera count
-* Camera resolution (default: 1280x720)
-* GPU count (default: all available GPUs)
+- Camera count
+- Camera resolution (default: 1280x720)
+- GPU count (default: all available GPUs)
 
 **Interpreting Results:**
 
-```python
+```text
 Mean FPS: 45.36 FPS
 ```
 
@@ -377,32 +330,31 @@ Mean FPS: 45.36 FPS
 
 **Multi-GPU:** Camera rendering performance most effectively scales with the number of GPUs. The more GPUs, the more cameras can be rendered in parallel, improving throughput.
 
-ROS 2 Render & Publishing Speed (Rendering + Physics + ROS2 Workflow)
+**ROS 2 Render & Publishing Speed (Rendering + Physics + ROS2 Workflow)**
 
 **Purpose:** Measure full SIL workflow performance - combining rendering, physics, ROS2 message publishing, and robot control.
 
-**What it measures:** Simulation framerate when publishing via ROS2 bridge using Nova Carter ROS asset, per wall-clock second. A total of 11 sensors are enabled: 3 lidars + 4 stereo camera pairs
+**What it measures:** Simulation framerate when publishing using ROS2 bridge using Nova Carter ROS asset, per wall-clock second. A total of 11 sensors are enabled: 3 lidars + 4 stereo camera pairs
 
 **Measurement:** Overall speed is measured as `Mean FPS` for `phase: benchmark`.
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_robots_nova_carter_ros2.py \
   --num-robots 1 --enable-3d-lidar 1 --enable-2d-lidar 2 --enable-hawks 4
 ```
 
 **Configuration:**
 
-* 1x Nova Carter Robot
-
-  + 1x 3D LiDAR sensor
-  + 2x 2D LiDAR sensors
-  + 4x Hawk stereo cameras (8x render products at 1920x1200p each)
+- 1x Nova Carter Robot
+  - 1x 3D LiDAR sensor
+  - 2x 2D LiDAR sensors
+  - 4x Hawk stereo cameras (8x render products at 1920x1200p each)
 
 **Interpreting Results:**
 
-```python
+```text
 [INFO] Mean FPS for phase: benchmark = 25.3
 ```
 
@@ -416,11 +368,74 @@ ROS 2 Render & Publishing Speed (Rendering + Physics + ROS2 Workflow)
 
 **Multi-GPU:** Performance scales with the sensor count. The more sensors, the more GPUs will help improve throughput. For server-grade hardware, simulating 4 Nova Carters with full sensor suites is feasible with 4x or 8x GPUs.
 
-Synthetic Data Generation
+**RTX Lidar ROS2 PointCloud2 Metadata Publishing**
+
+**Purpose:** Measure RTX Lidar performance when publishing PointCloud2 messages with configurable metadata fields using ROS2.
+
+**What it measures:** Simulation framerate when creating multiple RTX Lidar sensors, each with their own ROS2 OmniGraph that publishes PointCloud2 messages with configurable metadata fields, in the full warehouse sample scene.
+
+**Measurement:** Overall speed is measured as `Mean FPS` for `phase: benchmark`.
+
+**Command:**
+
+```bash
+./python.sh standalone_examples/benchmarks/benchmark_rtx_lidar_ros2_pcl_metadata.py \
+  --num-frames 10 --num-sensors 2 --metadata \
+  Intensity \
+  Timestamp \
+  EmitterId \
+  ChannelId \
+  MaterialId \
+  TickId \
+  HitNormal \
+  Velocity \
+  ObjectId \
+  EchoId \
+  TickState
+```
+
+**Configuration:**
+
+- 2x RTX Lidar sensors (Example_Rotary)
+- All metadata fields enabled (Intensity, Timestamp, EmitterId, ChannelId, MaterialId, TickId, HitNormal, Velocity, ObjectId, EchoId, TickState)
+- Full warehouse sample scene
+- ROS2 bridge publishing PointCloud2 messages per sensor
+
+**Configuration Options:**
+
+```bash
+# Fewer sensors
+./python.sh standalone_examples/benchmarks/benchmark_rtx_lidar_ros2_pcl_metadata.py \
+  --num-sensors 1 --metadata Intensity ObjectId
+
+# Solid state lidar
+./python.sh standalone_examples/benchmarks/benchmark_rtx_lidar_ros2_pcl_metadata.py \
+  --num-sensors 2 --lidar-type Solid_State --metadata Intensity ObjectId
+
+# Fewer metadata fields
+./python.sh standalone_examples/benchmarks/benchmark_rtx_lidar_ros2_pcl_metadata.py \
+  --num-sensors 2 --metadata Intensity ObjectId
+```
+
+**Interpreting Results:**
+
+```text
+[INFO] Mean FPS for phase: benchmark = 25.3
+```
+
+**Performance Notes:** Enabling more metadata fields increases the amount of data published per PointCloud2 message, which may reduce throughput. Performance depends on sensor count, metadata field count, and GPU capability.
+
+**Optimization Tips:**
+
+1. Reduce the number of metadata fields to only those required for your use case.
+2. Reduce the number of sensors to minimize parallel publishing overhead.
+3. Use a simpler scene with fewer materials, textures, and lighting to reduce rendering work.
+
+**Synthetic Data Generation**
 
 Benchmarks for measuring synthetic data generation performance and throughput.
 
-SDG Images per Second (Simple)
+**SDG Images per Second (Simple)**
 
 **Purpose:** Measure synthetic data generation performance with basic annotations
 
@@ -430,7 +445,7 @@ SDG Images per Second (Simple)
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_sdg.py \
   --num-cameras 2 --resolution 1280 720 --asset-count 100 \
   --annotators rgb distance_to_image_plane --skip-write
@@ -438,30 +453,30 @@ SDG Images per Second (Simple)
 
 **Configuration:**
 
-* 2 cameras at 1280x720 resolution
-* 100 count per asset type (5 types for total of 500 prims)
-* RGB + depth annotations only
-* Skip disk write for pure generation speed
+- 2 cameras at 1280x720 resolution
+- 100 count per asset type (5 types for total of 500 prims)
+- RGB + depth annotations only
+- Skip disk write for pure generation speed
 
 **Interpreting Results:**
 
-```python
+```text
 [INFO] Mean FPS for phase: benchmark = 15.8
 ```
 
 The throughput can be calculated as `Mean FPS * number of cameras` to yield the total number of images generated per second.
 
-**Performance Notes:** The usage of the –skip-write flag improves performance by skipping the disk write step which can cause a bottleneck due to IO operations. Randomization of pose/orientation/material are CPU-intensive operations currently.
+**Performance Notes:** The usage of the *–skip-write* flag improves performance by skipping the disk write step, which can cause a bottleneck due to IO operations. Randomization of pose/orientation/material are CPU-intensive operations currently.
 
 **Optimization Tips:**
 
-1. If saving to disk, see the I/O Optimization Guide in the Replicator documentation to optimize throughput.
+1. If saving to disk, review the I/O Optimization Guide in the Replicator documentation to optimize throughput.
 2. Decrease total number of assets in the scene.
-3. Minimize randomization operations which are CPU-intensive.
+3. Minimize randomization operations, review are CPU-intensive.
 
-**Multi-GPU:** Performance scales most effectively based on camera count and resolution. The more cameras, or higher the resolution, in the scene, the more GPUs will help improve throughput. This default benchmark with 2 720p cameras does not scale well with more GPUs as it’s limited by randomization operations.
+**Multi-GPU:** Performance scales most effectively based on camera count and resolution. The more cameras, or higher the resolution, in the scene, the more GPUs will help improve throughput. This default benchmark with two 720p cameras does not scale well with more GPUs because it is limited by randomization operations.
 
-SDG Images per Second (Complex)
+**SDG Images per Second (Complex)**
 
 **Purpose:** Measure synthetic data generation performance with full suite of annotators enabled.
 
@@ -471,7 +486,7 @@ SDG Images per Second (Complex)
 
 **Command:**
 
-```python
+```bash
 ./python.sh standalone_examples/benchmarks/benchmark_sdg.py \
   --num-cameras 2 --resolution 1280 720 --asset-count 100 \
   --annotators all --skip-write
@@ -479,46 +494,46 @@ SDG Images per Second (Complex)
 
 **Configuration:**
 
-* 2 cameras at 1280x720 resolution
-* 100 count per asset type (5 types for total of 500 prims)
-* All available annotators enabled
-* Skip disk write for pure generation speed
+- 2 cameras at 1280x720 resolution
+- 100 count per asset type (5 types for total of 500 prims)
+- All available annotators enabled
+- Skip disk write for pure generation speed
 
 **Annotators Available:**
 
-* RGB
-* Distance to Image Plane
-* Distance to Camera
-* Bounding Box 2D Tight
-* Bounding Box 2D Loose
-* Bounding Box 3D
-* Semantic Segmentation
-* Instance Segmentation
-* Occlusion
-* Normals
-* Motion vectors
-* Camera Parameters
-* Point Cloud
-* Skeleton Data
+- RGB
+- Distance to Image Plane
+- Distance to Camera
+- Bounding Box 2D Tight
+- Bounding Box 2D Loose
+- Bounding Box 3D
+- Semantic Segmentation
+- Instance Segmentation
+- Occlusion
+- Normals
+- Motion vectors
+- Camera Parameters
+- Point Cloud
+- Skeleton Data
 
 **Interpreting Results:**
 
-```python
+```text
 [INFO] Mean FPS for phase: benchmark = 4.2
 ```
 
 The throughput can be calculated as `Mean FPS * number of cameras` to yield the total number of images generated per second.
 
-**Performance Notes:** The usage of the –skip-write flag improves performance by skipping the disk write step which can cause a bottleneck due to IO operations. Randomization of pose/orientation/material are CPU-intensive operations, limiting GPU scaling.
+**Performance Notes:** The usage of the `--skip-write` flag improves performance by skipping the disk write step review can cause a bottleneck due to IO operations. Randomization of pose/orientation/material are CPU-intensive operations, limiting GPU scaling.
 
 **Optimization Tips:**
 
 1. Disable unneeded annotators to improve performance for specific use cases.
-2. If saving to disk, see the I/O Optimization Guide in the Replicator documentation to optimize throughput.
+2. If saving to disk, review the I/O Optimization Guide in the Replicator documentation to optimize throughput.
 3. Decrease total number of assets in the scene.
-4. Minimize randomization operations which are CPU-intensive.
+4. Minimize randomization operations, review are CPU-intensive.
 
-**Multi-GPU:** Performance scales most effectively based on camera count and resolution. The more cameras, or higher the resolution, in the scene, the more GPUs will help improve throughput. This default benchmark with 2 720p cameras does not scale with more GPUs as it’s limited by randomization operations rather than rendering.
+**Multi-GPU:** Performance scales most effectively based on camera count and resolution. The more cameras, or higher the resolution, in the scene, the more GPUs will help improve throughput. This default benchmark with two 720p cameras does not scale with more GPUs because it is limited by randomization operations rather than rendering.
 
 ## Understanding Benchmark Outputs
 
@@ -532,7 +547,7 @@ The summary report is output to the console for every benchmark script. It provi
 
 **Example Output:**
 
-```python
+```text
 |----------------------------------------------------|
 |                   Summary Report                   |
 |----------------------------------------------------|
@@ -570,7 +585,7 @@ The summary report is output to the console for every benchmark script. It provi
 
 The first section shows the benchmark configuration and system information.
 
-```python
+```text
 |----------------------------------------------------|
 | workflow_name: benchmark_robots_nova_carter_ros2   |
 | num_robots: 2                                      |
@@ -589,11 +604,11 @@ It’s populated with the `workflow_metadata` dictionary passed into the `BaseIs
 
 The loading phase measures resource usage during scene loading and other setup steps:
 
-* **System Memory RSS:** Resident Set Size of the process in GB
-* **System Memory VMS:** Virtual Memory Size of the process in GB
-* **System Memory USS:** Unique Set Size of the process in GB
-* **GPU Memory Tracked:** VRAM utilized by the GPU in GB
-* **Runtime:** Wall-clock time in milliseconds
+- **System Memory RSS:** Resident Set Size of the process in GB
+- **System Memory VMS:** Virtual Memory Size of the process in GB
+- **System Memory USS:** Unique Set Size of the process in GB
+- **GPU Memory Tracked:** VRAM utilized by the GPU in GB
+- **Runtime:** Wall-clock time in milliseconds
 
 #### Benchmark Phase Metrics
 
@@ -601,23 +616,23 @@ The benchmark phase measures performance during active simulation:
 
 **Performance Metrics:**
 
-* **Mean FPS:** Computed as `1000/mean_app_update_frametime` where `mean_app_update_frametime` is the average frametime of the app update phase in milliseconds.
-* **Real Time Factor:** A ratio of how close simulation time is to wall-clock time. Computed as `simulation_time / wall_clock_time` where `simulation_time` is the total time simulated and `wall_clock_time` is the real-world time elapsed.
-* **Runtime:** The wall-clock duration in milliseconds of the benchmark phase.
+- **Mean FPS:** Computed as `1000/mean_app_update_frametime` where `mean_app_update_frametime` is the average frametime of the app update phase in milliseconds.
+- **Real Time Factor:** A ratio of how close simulation time is to wall-clock time. Computed as `simulation_time / wall_clock_time` where `simulation_time` is the total time simulated and `wall_clock_time` is the real-world time elapsed.
+- **Runtime:** The wall-clock duration in milliseconds of the benchmark phase.
 
 **Frametime Breakdown:**
 
 The frametimes section shows detailed timing for different simulation components:
 
-* **App\_Update:** One app update represents one frame of the simulation. In default configurations, this typically involves one physics step and one render step.
-* **Physics:** The duration of the physics step. This is a component of the total app\_update frametime, representing the duration of physics computation work.
-* **GPU:** The duration of GPU work. This is a component of the total app\_update frametime, representing the duration of rendering work. This is only collected when the `--gpu-frametime` flag is enabled.
+- **App_Update:** One app update represents one frame of the simulation. In default configurations, this typically involves one physics step and one render step.
+- **Physics:** The duration of the physics step. This is a component of the total `app_update` frametime, representing the duration of physics computation work.
+- **GPU:** The duration of GPU work. This is a component of the total `app_update` frametime, representing the duration of rendering work. This is only collected when the `--gpu-frametime` flag is enabled.
 
 For further insight into how the frametime breaks down for a specific workflow, refer to [Profiling Performance Using Tracy](Debugging_Profiling.md) for details on using the Tracy profiler to profile the simulation.
 
-Note
+**Note**
 
-One app update is characterized by some amount of physics compute and some amount of rendering work for the given frame. The sum of these two components are not expected to equal the app\_update frametime due to parallelization, other overhead, and any dedicated per frame compute.
+One app update is characterized by some amount of physics compute and some amount of rendering work for the given frame. The sum of these two components are not expected to equal the app_update frametime due to parallelization, other overhead, and any dedicated per frame compute.
 
 ### Interpreting Results
 
@@ -637,13 +652,13 @@ A Physics Frametime very close to the App Update frametime indicates that the ph
 
 **GPU Frametime:**
 
-With a GPU frametime very close to the App Update frametime, it indicates that the GPU rendering might be bottlenecking the performance. Adding additional GPUs or using a higher-spec GPU will help improve performance. Otherwise, if the GPU frametime is much lower than the App\_Update frametime, it indicates that CPU performance might be the bottleneck.
+With a GPU frametime very close to the App Update frametime, it indicates that the GPU rendering might be bottlenecking the performance. Adding additional GPUs or using a higher-spec GPU will help improve performance. Otherwise, if the GPU frametime is much lower than the App_Update frametime, it indicates that CPU performance might be the bottleneck.
 
 ## Benchmark Methodology Changes
 
 This section tracks changes to benchmark methodologies, measurement scripts, and hardware configurations across Isaac Sim versions to enable accurate version-to-version comparisons.
 
-Note
+**Note**
 
 When comparing benchmark results between versions, ensure you account for any methodology or hardware changes listed below.
 
@@ -651,42 +666,41 @@ When comparing benchmark results between versions, ensure you account for any me
 
 **Measurement Changes:**
 
-* Updated reference hardware CPU for workstation hardware from Intel i9-14900k to Intel Core Ultra 9 285K for workstation GPU KPIs
+- Updated reference hardware CPU for workstation hardware from Intel i9-14900k to Intel Core Ultra 9 285K for workstation GPU KPIs
 
 **Script Changes:**
 
-* No changes to benchmark scripts in this version
+- No changes to benchmark scripts in this version
 
 ### Version 5.1.0
 
 **Measurement Changes:**
 
-* Motion BVH disabled by default (previously enabled) - decreases rendering accuracy for motion-related sensor effects but improves rendering performance
+- Motion BVH disabled by default (previously enabled) - decreases rendering accuracy for motion-related sensor effects but improves rendering performance
 
 **Script Changes:**
 
-* Disabled default collection of GPU frametime due to slight performance impact on overall benchmark performance. Can be enabled with `--gpu-frametime` flag.
+- Disabled default collection of GPU frametime due to slight performance impact on overall benchmark performance. Can be enabled with `--gpu-frametime` flag.
 
 ### Version 5.0.0
 
 **Measurement Changes:**
 
-* KPIs measured with Motion BVH (enabled by default in Isaac Sim 5.0.0) - increases rendering accuracy for motion-related sensor effects but decreases overall rendering performance
+- KPIs measured with Motion BVH (enabled by default in Isaac Sim 5.0.0) - increases rendering accuracy for motion-related sensor effects but decreases overall rendering performance
 
 **Script Changes:**
 
-* Disabled viewport updates by default in headless mode to improve performance (can be enabled with `--viewport-updates`)
-* Physics Steps per Second (`benchmark_robots_o3dyn.py`): Added support for both CPU and GPU physics backends (previously CPU only).
-
-  + Backend default changed from CPU to GPU (torch) physics backend
-  + Robot count default changed from 2 to 10
+- Disabled viewport updates by default in headless mode to improve performance (can be enabled with `--viewport-updates`)
+- Physics Steps per Second (`benchmark_robots_o3dyn.py`): Added support for both CPU and GPU physics backends (previously CPU only).
+  - Backend default changed from CPU to GPU (torch) physics backend
+  - Robot count default changed from 2 to 10
 
 ### Version 4.5.0
 
 **Measurement Changes:**
 
-* Initial baseline measurements
+- Initial baseline measurements
 
 **Script Changes:**
 
-* Benchmark scripts introduced in `standalone_examples/benchmarks/`
+- Benchmark scripts introduced in `standalone_examples/benchmarks/`

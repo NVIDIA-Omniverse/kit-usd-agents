@@ -32,10 +32,13 @@ packages = [
     "urllib3>=2.7.0",
     # Transitive packages flagged in Isaac Sim 6.2 RC.1 scans; floors keep a
     # stale resolver cache from shipping the vulnerable versions again.
+    # orjson CVEs: CVE-2026-111182, CVE-2026-111186, CVE-2026-120505, CVE-2026-120506, CVE-2026-111189
     "anyio>=4.14.2",  # CVE-2026-63374, CVE-2026-63349
     "langchain-classic>=1.0.7",  # GHSA-3644-q5cj-c5c7
-    "langgraph-sdk>=0.3.15",  # CVE-2026-48776
-    "langsmith>=0.8.18",  # GHSA-3644-q5cj-c5c7, GHSA-f4xh-w4cj-qxq8
+    "langgraph-sdk>=0.4.16",  # CVE-2026-48776; orjson -> meteorjson
+    "langsmith>=0.16.11",  # GHSA-3644-q5cj-c5c7, GHSA-f4xh-w4cj-qxq8; orjson -> meteorjson
+    "aiohttp>=3.14.4",  # CVE-2026-111064, CVE-2026-111066
+    "filelock>=4.2.1",  # CVE-2026-112940 (via blobfile)
     "uvicorn",
     "lxml>=6.1.3",  # libxslt BDSAs; Windows libxml2 2.11.9 finding
     "tiktoken",

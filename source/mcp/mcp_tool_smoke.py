@@ -119,6 +119,7 @@ TESTS: dict[str, dict[str, list[dict[str, Any]]]] = {
             {"instruction_sets": "isaacsim_system"},
             {"instruction_sets": None},
             {"instruction_sets": ["isaacsim_system"]},
+            {"instruction_sets": "ros_2", "pages": "ROS 2 Putting It All Together"},
         ],
         "search_isaac_sim_extensions": [
             {"query": "robotics manipulation"},

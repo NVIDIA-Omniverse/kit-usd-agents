@@ -268,6 +268,7 @@ class ExtensionService:
                 # Build detailed result
                 result = {
                     "id": ext_id,
+                    "name": ext_data.get("title") or ext_id,
                     "version": ext_data.get("version", ""),
                     "description": ext_data.get("description", ""),
                     "long_description": ext_data.get("long_description", ""),

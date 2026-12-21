@@ -43,9 +43,9 @@ popd
 echo.
 echo Docker build complete!
 echo To run the container:
-echo   docker run --rm -p 9904:9904 -e NVIDIA_API_KEY=%%NVIDIA_API_KEY%% %DOCKER_TAG%
+echo   docker run --rm -p 9904:9904 -e INFERENCE_HUB_API_KEY -e NVIDIA_API_KEY %DOCKER_TAG%
 echo.
 echo To run with custom port:
-echo   docker run --rm -e MCP_PORT=8080 -e NVIDIA_API_KEY=%%NVIDIA_API_KEY%% -p 8080:8080 %DOCKER_TAG%
+echo   docker run --rm -e MCP_PORT=8080 -e INFERENCE_HUB_API_KEY -e NVIDIA_API_KEY -p 8080:8080 %DOCKER_TAG%
 
 endlocal

@@ -1,10 +1,16 @@
 # Workflows
 
+Source: Isaac Sim 6.0.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.0.0/)
+
+<!-- page: introduction/workflows | Workflows -->
+
+# Workflows
+
 Isaac Sim is a component of larger solutions and can be used on its own. It consequently has multiple ways that you can use it to achieve the same thing. We refer to those different ways to do things as workflows. There are three main workflows when developing in Isaac Sim:
 
-* GUI
-* Extensions
-* Standalone Python
+- GUI
+- Extensions
+- Standalone Python
 
 We recommend that you go through the [Quick Start Tutorials](Quick_Tutorials.md) to have a basic understanding of all of them and how they are interconnected.
 
@@ -14,18 +20,18 @@ Here is a summary of the key features and their recommended usages:
 
 **GUI**
 
-* **Key features**: Visual, intuitive, specialized tools for populating and simulating a virtual world.
-* **Recommended usage**: World building, assemble robots, attach sensors, visual programming using OmniGraphs, and initializing ROS bridges.
+- **Key features**: Visual, intuitive, specialized tools for populating and simulating a virtual world.
+- **Recommended usage**: World building, assemble robots, attach sensors, visual programming using OmniGraphs, and initializing ROS bridges.
 
 **Extension**
 
-* **Key features**: Runs asynchronously to allow interactions with the stage, *hot reloading* to reflect changes immediately, adaptive physics steps for real-time simulation.
-* **Recommended usage**: Testing Python snippets, building interactive GUIs, custom application modules, and real-time sensitive applications.
+- **Key features**: Runs asynchronously to allow interactions with the stage, *hot reloading* to reflect changes immediately, adaptive physics steps for real-time simulation.
+- **Recommended usage**: Testing Python snippets, building interactive GUIs, custom application modules, and real-time sensitive applications.
 
 **Standalone Python**
 
-* **Key features**: Control over timing of physics and rendering steps, can be run in headless mode.
-* **Recommended usage**: Large scale training for reinforcement learning, systematic world generation, and modification.
+- **Key features**: Control over timing of physics and rendering steps, can be run in headless mode.
+- **Recommended usage**: Large scale training for reinforcement learning, systematic world generation, and modification.
 
 ## Combining Workflows
 
@@ -39,13 +45,13 @@ For example, you can create the world, include the actions needed for your robot
 
 The **GUI workflow** uses a collection of extensions that are loaded by default at the start of Isaac Sim. These are general tools that are frequently used when building virtual worlds, robots, examining physics, rendering, material properties, profiling performance, and include tools for visual programming, for managing USD stage and assets, and for Robotics applications.
 
-**Next steps**: Learn how an extension is built with [Custom Interactive Examples](Templates.md), as well as our interactive examples in the [Examples Browser](Examples.md), all of which are extension-based.
+**Next steps**: Learn how to build your own extension with our [Templates](Templates.md), and explore our interactive examples in the [Examples Browser](Examples.md), all of which are extension-based.
 
 ### Python Standalone and in an Extension
 
 The Extension and Standalone Python workflows use the same APIs for all the functions. However, they diverge for printing or commanding the robot joint states continuously.
 
-**Python in an Extension** – The [Script Editor](https://docs.omniverse.nvidia.com/extensions/latest/ext_script-editor.html "(in Omniverse Extensions)") allows you to interact with the Stage asynchronously using Python. This means that the Python APIs are interacting with the USD stage.
+**Python in an Extension** – The [Script Editor](https://docs.omniverse.nvidia.com/extensions/latest/ext_script-editor.html) allows you to interact with the Stage asynchronously using Python. This means that the Python APIs are interacting with the USD stage.
 
 The Python in extension runs without blocking rendering and physics stepping. If you want to interact with the physics and rendering steps or perform an action that is likely to be blocking, you would have to explicitly insert relevant callbacks and async functions for those functions to work. In the extension applications, rendering is stepping the moment viewport opens and physics is stepping when you press the **Play** button.
 
@@ -63,5 +69,5 @@ Python-based Extensions also have the ability to “hot reload”. This means th
 
 Review the:
 
-* **Extension Examples** available in the [Examples Browser](Examples.md).
-* **Standalone Examples** available in the `<isaac-sim-root-dir>/standalone_examples` folder.
+- **Extension Examples** available in the [Examples Browser](Examples.md).
+- **Standalone Examples** available in the `<isaac-sim-root-dir>/standalone_examples` folder.

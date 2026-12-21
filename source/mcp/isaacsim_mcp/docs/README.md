@@ -158,12 +158,13 @@ get_isaac_sim_extension_details(["omni.isaac.core", "omni.isaac.sensor", "omni.i
 
 ### Versioned Data
 
-All data is versioned by Isaac Sim version (controlled by the `MCP_ISAACSIM_VERSION` env var, default `6.2`):
+All data is versioned by Isaac Sim version (controlled by the `MCP_ISAACSIM_VERSION` env var, default `6.3`):
 ```
 data/
 ├── 6.0/            # Isaac Sim 6.0
 ├── 6.1/            # Isaac Sim 6.1
-├── 6.2/            # Isaac Sim 6.2 (default)
+├── 6.2/            # Isaac Sim 6.2
+├── 6.3/            # Isaac Sim 6.3 (default)
 └── ...             # Additional versions as needed
 ```
 

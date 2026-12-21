@@ -56,12 +56,13 @@ DEFAULT_RERANK_ENDPOINT = "https://ai.api.nvidia.com/v1/retrieval/nvidia/llama-n
 # Embedding Configuration
 DEFAULT_EMBEDDING_MODEL = "nvidia/nemotron-3-embed-1b"
 DEFAULT_EMBEDDING_ENDPOINT = "https://integrate.api.nvidia.com/v1"
+DEFAULT_EMBEDDER_BACKEND = "inference_hub"
 
 # Environment variable names
 ENV_DISABLE_LOGGING = "KIT_MCP_DISABLE_USAGE_LOGGING"
 ENV_MCP_PORT = "MCP_PORT"
 ENV_ISAACSIM_VERSION = "MCP_ISAACSIM_VERSION"
-ENV_EMBEDDER_BACKEND = "KIT_EMBEDDER_BACKEND"  # "nvidia_api" or "local"
+ENV_EMBEDDER_BACKEND = "KIT_EMBEDDER_BACKEND"  # "inference_hub", "local", or "nvidia_api"
 ENV_LOCAL_EMBEDDER_URL = "KIT_LOCAL_EMBEDDER_URL"  # URL for local embedder (e.g., "http://10.34.1.127:8001")
 ENV_EMBEDDING_MODEL = "KIT_EMBEDDING_MODEL"  # override the embedding model without a rebuild
 ENV_RERANK_MODEL = "KIT_RERANK_MODEL"  # override the rerank model without a rebuild
@@ -97,7 +98,7 @@ def get_env_float(env_var: str, default: float) -> float:
 # Runtime configuration
 MCP_PORT = get_env_int(ENV_MCP_PORT, DEFAULT_MCP_PORT)
 USAGE_LOGGING_ENABLED = not get_env_bool(ENV_DISABLE_LOGGING, False)
-ISAACSIM_VERSION = os.environ.get(ENV_ISAACSIM_VERSION, "6.2")
+ISAACSIM_VERSION = os.environ.get(ENV_ISAACSIM_VERSION, "6.3")
 
 # Model selection. These are the values the services actually use; the DEFAULT_*
 # constants above are only the fallback. Hosted models get retired periodically

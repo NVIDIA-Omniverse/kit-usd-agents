@@ -1,15 +1,23 @@
 # Keyboard Shortcuts Reference
 
+Source: Isaac Sim 6.2.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.2.0/)
+
+<!-- page: gui/reference_keyboard_shortcuts | Keyboard Shortcuts Reference -->
+
+# Keyboard Shortcuts Reference
+
+Developer Reference
+
 Keyboard shortcuts can reduce the amount of clicking one must do by providing “hot keys” that allow for “one touch” operation.
 
 ## Most Commonly Used Shortcuts
 
 The gizmos for manipulating an object are on the left hand side toolbar.
 
-> * Press “W” or click on the Move Gizmo to drag and move, for example, a Cube. You can move it in only one axis by clicking on the arrows and drag, in two axes by clicking on the colored squares and drag, or in all three axes by clicking on the dot in the center of the gizmo and drag.
-> * Press “E” or click on the Rotate Gizmo to rotate.
-> * Press “R” or click on the Scale Gizmo to scale. You can scale in one dimension by clicking on the the arrows and drag, two dimensions by clicking on the colored squares and drag, or in all three dimensions by clicking on the circle in the center of the gizmo and drag.
-> * Press “ESCAPE” to deselect an object.
+- Press “W” or click on the Move Gizmo to drag and move, for example, a Cube. You can move it in only one axis by clicking on the arrows and drag, in two axes by clicking on the colored squares and drag, or in all three axes by clicking on the dot in the center of the gizmo and drag.
+- Press “E” or click on the Rotate Gizmo to rotate.
+- Press “R” or click on the Scale Gizmo to scale. You can scale in one dimension by clicking on the the arrows and drag, two dimensions by clicking on the colored squares and drag, or in all three dimensions by clicking on the circle in the center of the gizmo and drag.
+- Press “ESCAPE” to deselect an object.
 
 ## Viewport Controls
 
@@ -35,7 +43,7 @@ The gizmos for manipulating an object are on the left hand side toolbar.
 | F11 |  | Toggles full screen mode |
 | F10 |  | Capture Screen Shot |
 
-Note
+**Note**
 
 While using any move command, Shift can be held to double the movement speed. Control can be used to halve the movement speed.
 
@@ -72,4 +80,4 @@ While using any move command, Shift can be held to double the movement speed. Co
 
 ## Custom Hotkeys
 
-You can create your own custom hotkey combinations to work faster and more effectively by using the [Hotkeys Extension](https://docs.omniverse.nvidia.com/extensions/latest/ext_core/ext_hotkeys.html "(in Omniverse Extensions)").
+You can create your own custom hotkey combinations to work faster and more effectively by using the [Hotkeys Extension](https://docs.omniverse.nvidia.com/extensions/latest/ext_core/ext_hotkeys.html).

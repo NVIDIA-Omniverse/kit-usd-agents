@@ -12,6 +12,7 @@
 import asyncio
 import logging
 import os
+import threading
 import time
 from typing import Any, Dict, Optional
 
@@ -25,6 +26,8 @@ _DEFAULT_CODE_SEARCH_TIMEOUT_SEC = 120.0
 
 _code_retriever: Optional[Retriever] = None
 _retriever_initialized = False
+_retriever_config_key: Optional[tuple] = None
+_retriever_lock = threading.Lock()
 
 
 def _code_search_timeout_sec() -> float:
@@ -39,14 +42,20 @@ def _code_search_timeout_sec() -> float:
 
 
 def _initialize_retriever(embedding_config: Optional[Dict[str, Any]] = None):
-    global _code_retriever, _retriever_initialized
-    if _retriever_initialized and not embedding_config:
-        return
-    if FAISS_CODE_INDEX_PATH.exists():
-        _code_retriever = Retriever(embedding_config=embedding_config, load_path=str(FAISS_CODE_INDEX_PATH))
-    else:
-        logger.warning(f"FAISS code index not found at {FAISS_CODE_INDEX_PATH}")
-    _retriever_initialized = True
+    """Load the code retriever once per embedding config instead of on every call."""
+    global _code_retriever, _retriever_initialized, _retriever_config_key
+    config_key = tuple(sorted((embedding_config or {}).items()))
+    with _retriever_lock:
+        if _retriever_initialized and config_key == _retriever_config_key:
+            return
+        # Drop the old index first so a config change never holds two copies in memory.
+        _code_retriever = None
+        if FAISS_CODE_INDEX_PATH.exists():
+            _code_retriever = Retriever(embedding_config=embedding_config, load_path=str(FAISS_CODE_INDEX_PATH))
+        else:
+            logger.warning(f"FAISS code index not found at {FAISS_CODE_INDEX_PATH}")
+        _retriever_config_key = config_key
+        _retriever_initialized = True
 
 
 def _blocking_search(

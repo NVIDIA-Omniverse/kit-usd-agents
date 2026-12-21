@@ -141,12 +141,14 @@ services:
       - NVIDIA_API_KEY=${NVIDIA_API_KEY}
       - MCP_PORT=9904
       - PYTHONUNBUFFERED=1
-      - KIT_EMBEDDER_BACKEND=${KIT_EMBEDDER_BACKEND:-nvidia_api}
+      - KIT_EMBEDDER_BACKEND=${KIT_EMBEDDER_BACKEND:-inference_hub}
+      - INFERENCE_HUB_API_KEY
+      - INFERENCE_HUB_BASE_URL
+      - INFERENCE_HUB_EMBEDDING_MODEL
       - KIT_LOCAL_EMBEDDER_URL=${KIT_LOCAL_EMBEDDER_URL:-}
       - KIT_RERANKER_BACKEND=${KIT_RERANKER_BACKEND:-nvidia_api}
       - KIT_LOCAL_RERANKER_URL=${KIT_LOCAL_RERANKER_URL:-}
-      # Hosted rerank is opt-in; set OVAI_RERANK=true and pin the current
-      # build.nvidia.com rerank model in OVAI_RERANK_MODEL.
+      # Set OVAI_RERANK=true to enable the hosted or configured external reranker.
       - OVAI_RERANK=${OVAI_RERANK:-false}
       - OVAI_RERANK_BACKEND=${OVAI_RERANK_BACKEND:-nvidia}
       - OVAI_RERANK_MODEL=${OVAI_RERANK_MODEL:-nvidia/llama-nemotron-rerank-vl-1b-v2}

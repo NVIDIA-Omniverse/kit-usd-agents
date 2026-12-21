@@ -29,6 +29,21 @@ from isaacsim_fns.functions.get_extension_details import get_extension_details
 from isaacsim_fns.services.extension_service import ExtensionService
 
 
+def test_extension_details_include_display_name(tmp_path):
+    atlas = MagicMock()
+    atlas.is_available.return_value = True
+    atlas.get_extension_metadata.side_effect = [
+        {"title": "Isaac Sim Camera"},
+        {"title": "", "description": "An extension with older metadata"},
+    ]
+    with patch("isaacsim_fns.services.extension_service.KitExtensionsAtlasService", return_value=atlas):
+        service = ExtensionService(faiss_db_path=str(tmp_path / "no-index"))
+
+    camera, legacy = service.get_extension_details(["isaacsim.sensors.camera", "isaacsim.legacy"])
+    assert camera["name"] == "Isaac Sim Camera"
+    assert legacy["name"] == "isaacsim.legacy"
+
+
 class MockExtensionService:
     """Mock Extension Service for testing."""
 

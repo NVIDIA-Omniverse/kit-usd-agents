@@ -15,17 +15,22 @@
 
 
 def _ignore_verified_embedding_model_warning():
-    """Silence the endpoint client's stale model-type metadata warning."""
+    """Silence the endpoint client's metadata warnings for the embedding model in use."""
     import warnings
 
-    warnings.filterwarnings(
-        "ignore",
-        message=(
-            r"Found nvidia/nemotron-3-embed-1b in available_models, but type is " r"unknown and inference may fail\."
-        ),
-        category=UserWarning,
-        module=r"langchain_nvidia_ai_endpoints\._common",
+    messages = (
+        # The hosted model list includes the model, but the client has no type for it.
+        r"Found nvidia/nemotron-3-embed-1b in available_models, but type is unknown and inference may fail\.",
+        # The hosted model list does not include the model (first seen 2026-11-23).
+        r"Model nvidia/nemotron-3-embed-1b is unknown, check `available_models`\. Inference may fail\.",
     )
+    for message in messages:
+        warnings.filterwarnings(
+            "ignore",
+            message=message,
+            category=UserWarning,
+            module=r"langchain_nvidia_ai_endpoints\._common",
+        )
 
 
 # omni.kit.pip_archive loads before this extension and registers stale copies

@@ -77,6 +77,34 @@ def _parse_instruction_sets_input(instruction_sets_str: str) -> Union[List[str],
     return [instruction_sets_str]
 
 
+def _parse_pages_input(pages: Union[str, List[str], None]) -> Optional[List[str]]:
+    """Normalize the pages argument to a list of names, or None.
+
+    Unlike instruction set names, page titles may contain commas, so a plain string is
+    always a single page; only a JSON array string is split.
+    """
+    if pages is None:
+        return None
+    if isinstance(pages, str):
+        text = pages.strip()
+        if not text:
+            return None
+        if text.startswith("[") and text.endswith("]"):
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError as e:
+                raise ValueError(f"Invalid JSON array format: {e}")
+            if not isinstance(parsed, list):
+                raise ValueError("JSON input must be an array of strings")
+            pages = parsed
+        else:
+            return [text]
+    for i, item in enumerate(pages):
+        if not isinstance(item, str):
+            raise ValueError(f"All items must be strings, got {type(item).__name__} at index {i}")
+    return [item.strip() for item in pages if item.strip()] or None
+
+
 class GetIsaacSimInstructionsInput(BaseModel):
     """Input for get_instructions function.
 
@@ -130,7 +158,7 @@ class GetIsaacSimInstructionsInput(BaseModel):
         - "isaac_sim_performance_optimization_handbook": Physics/rendering/sensor tuning
         - "isaac_sim_benchmarks": Performance KPIs and measurement
         - "reference_architecture_and_task_groupings": Architecture and use case groupings
-        - "release_notes": Isaac Sim 6.0.0 release notes
+        - "release_notes": Release notes, known issues, and migration guides for the served Isaac Sim version
         - "renaming_extensions_in_isaac_sim_4_5": Deprecated-to-new extension name mapping
         - "glossary": Omniverse and Isaac Sim term definitions
         - "help_faq": FAQ, troubleshooting, developer resources
@@ -140,6 +168,18 @@ class GetIsaacSimInstructionsInput(BaseModel):
         - "omniverse_feedback_and_forums": Forums, Discord, feedback
 
         💡 TIP: Use whatever format is most natural - arrays, strings, or JSON!""",
+    )
+
+    pages: Optional[Union[str, List[str]]] = Field(
+        None,
+        description="""Pages to return from the requested instruction set(s) instead of the whole set.
+
+        Large sets (e.g. "ros_2", "synthetic_data_generation") return a page index instead of their content.
+        Pick entries from that index and pass them here, by title or docs path (case-insensitive):
+        - Single page: "ROS 2 Putting It All Together"
+        - Several: ["ROS 2 Putting It All Together", "ros2_tutorials/tutorial_ros2_navigation"]
+        - A section of a very large page: "Useful Snippets > Motion Blur"
+        A string that is not a JSON array is one page name (titles may contain commas).""",
     )
 
     model_config = {"extra": "forbid"}
@@ -163,13 +203,16 @@ KEY INSTRUCTION SETS (full list returned when called with no argument):
 
 ARGUMENTS:
 - instruction_sets (str | list[str] | null): one or more set names; accepts single string, list, JSON-array string, or comma-separated string. Null lists all sets.
+- pages (str | list[str] | null): page titles or docs paths to return from those sets instead of the whole set.
 
 RETURNS:
 Formatted documentation for the requested set(s) with use cases, or a directory listing when called with no argument.
+Sets over ~60 KB return a page index (title, docs path, size) instead of their content; call again with `pages`.
 
 USAGE EXAMPLES:
 get_isaac_sim_instructions "isaacsim_system"
 get_isaac_sim_instructions ["robot_setup", "sensors"]
+get_isaac_sim_instructions instruction_sets="ros_2" pages="ROS 2 Putting It All Together"
 get_isaac_sim_instructions null
 
 CROSS-SERVER ROUTING:
@@ -231,16 +274,21 @@ async def register_get_isaac_sim_instructions(config: GetIsaacSimInstructionsCon
             else:
                 return f"ERROR: instruction_sets must be a string, array, or null, got {type(input.instruction_sets).__name__}"
 
-            parameters = {"instruction_sets": input.instruction_sets}
+            parameters = {"instruction_sets": input.instruction_sets, "pages": input.pages}
         except ValueError as e:
             return f"ERROR: Invalid instruction_sets parameter: {str(e)}"
+
+        try:
+            pages_to_fetch = _parse_pages_input(input.pages)
+        except ValueError as e:
+            return f"ERROR: Invalid pages parameter: {str(e)}"
 
         error_msg = None
         success = True
 
         try:
             # Call the async function directly
-            result = await get_instructions(instruction_sets_to_fetch)
+            result = await get_instructions(instruction_sets_to_fetch, pages=pages_to_fetch)
 
             # Use config fields to modify behavior
             if verbose:

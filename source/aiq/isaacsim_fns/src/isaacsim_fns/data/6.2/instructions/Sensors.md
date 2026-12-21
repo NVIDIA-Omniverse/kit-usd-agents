@@ -1,451 +1,261 @@
 # Sensors
 
-Isaac Sim sensor simulation extensions can simulate ground truth perception and physics based sensors and provide a library of realistic sensors models.
+Source: Isaac Sim 6.2.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.2.0/)
 
 - Camera Sensors
-- GUI
-- Standalone Python
-- Calibration and Camera Lens Distortion Models
-- Creating Camera Sensor Rigs
-- Exposing the Pre-ISP Camera Pipeline
-- Camera Inspector Extension
 - Depth Sensors
-- Stereoscopic Depth Cameras
+- Structured Light Cameras
+- Authoring a Camera Sensor USD Asset
 - RTX Sensors
-- Getting Started
-- Sensor Types
-- Data Collection and Materials
-- Advanced Topics
-- Extension Architecture
-- Important Settings
-- Motion BVH
-- Troubleshooting and Known Issues
-- Related Tutorials
-- Physics-Based Sensors
-- Articulation Joint Sensors
-- Contact Sensor
-- Effort Sensor
-- IMU Sensor
-- Proximity Sensor
-- PhysX SDK Sensors
-- PhysX SDK Generic Sensor
-- PhysX SDK Lidar
-- PhysX SDK Lightbeam Sensor
-- Camera and Depth Sensors
-- Cameras
-- Depth Sensors
-- Non-Visual Sensors
-- RTX Lidars
-- Tactile Sensors
-- Sensor Gizmo in Viewport
+- RTX Lidar Sensor
+- RTX Radar Sensor
+- RTX Acoustic Sensor
+- RTX Sensor Annotators
+- RTX Sensor Non-Visual Materials
+- Multi-Tick Rendering
+- Creating Custom RTX Sensor Profiles
+- Physics-based sensors
+- Articulation joint sensors
+- Contact sensor
+- Effort sensor
+- IMU sensor
+- Joint state sensor
+- Physics raycast sensor
+- PhysX SDK sensors
+- PhysX SDK generic sensor
+- PhysX SDK lidar
+- PhysX SDK lightbeam sensor
+- Proximity sensor
+- Sensors
 
----
+<!-- page: sensors/isaacsim_sensors_camera | Camera Sensors -->
 
 # Camera Sensors
 
-Cameras are modeled using the Camera USD prim type. Camera data is acquired from camera prims using render products, which can be created by multiple different extensions in Omniverse,
-including the [omni.replicator](https://docs.omniverse.nvidia.com/extensions/latest/ext_replicator.html "(in Omniverse Extensions)") extension.
+Tool Reference
 
-Note
+Cameras are modeled using the Camera USD prim type. Camera data is acquired from camera prims using render products, which can be created by multiple different extensions in Omniverse, including the [omni.replicator](https://docs.omniverse.nvidia.com/extensions/latest/ext_replicator.html) extension.
+
+**Note**
 
 Isaac Sim camera functionality is based on [Omniverse cameras](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html).
 
-## GUI
+Deprecated since version 6.0: The `isaacsim.sensors.camera` extension is deprecated. Use `isaacsim.sensors.experimental.rtx` instead. The new extension provides `RtxCamera`, `CameraSensor`, `TiledCameraSensor`, `SingleViewDepthCameraSensor`, and `StructuredLightCamera` with a uniform authoring/runtime split. See [Camera Sensors](Release_Notes.md).
 
-### Creating and Modifying a Camera
+## Overview
+
+Isaac Sim cameras are USD `Camera` prims rendered by the RTX renderer. The `isaacsim.sensors.experimental.rtx` extension wraps these prims with two paired classes:
+
+- **Authoring** — `RtxCamera` creates or wraps a USD `Camera` prim, applies the `OmniSensorAPI` schema, and exposes the optical parameters (focal length, aperture, clipping range) through its `.camera` property.
+- **Runtime** — `CameraSensor` wraps an `RtxCamera` object, creates a Replicator render product at a specified resolution, attaches annotators (`rgb`, `distance_to_camera`, `semantic_segmentation`, etc.), and provides `get_data()` for retrieving rendered frames as numpy/warp arrays.
+
+Two specialized camera variants extend this base — `SingleViewDepthCameraSensor` for stereoscopic depth simulation and `StructuredLightCamera` for projected-pattern depth recovery. See [Specialized Camera Types](Sensors.md) below.
+
+## How to Create a Camera
+
+Isaac Sim supports creating camera prims through the GUI **Create** menu or programmatically via the `RtxCamera` class.
+
+### Create from the Create Menu
 
 1. Create a cube by selecting **Create > Shape > Cube** and change its location and scale through the property panel as indicated in the screenshot below.
-
-   > 
 2. Create a camera prim by selecting **Create > Camera** and then select it from the stage window to view its field of view as indicated below.
+3. To render the frames from the camera, switch the default viewport (which is a render product itself) to the camera prim that you just created. Select the video icon at the top of the viewport window and then select the camera prim you just created under the `Cameras` menu.
 
-   > 
-3. To render the frames from the camera, switch the default viewport (which is a render product itself) to the camera prim that you just created.
-   Select the video icon at the top of the viewport window and then select the camera prim you just created under the `Cameras` menu.
+### Create with the `RtxCamera` Class
 
-   > 
+The `RtxCamera` authoring class creates (or wraps) a `Camera` prim with the `OmniSensorAPI` schema applied, sets transforms via plural-array constructor parameters (`positions`, `translations`, `orientations`, `scales`), and exposes optical parameters through its `.camera` property. The standalone example `standalone_examples/api/isaacsim.sensors.experimental.rtx/create_camera_basic.py` demonstrates the full create-and-read workflow:
 
-## Standalone Python
-
-There are multiple ways to retrieve data from a render product attached to a camera prim in Isaac Sim. One method is the `Camera` class
-under the `isaacsim.sensors.camera` extension. You can run an example using the `Camera` class using `./python.sh standalone_examples/api/isaacsim.sensors.camera/camera.py`.
-The code in that example is provided below, for reference.
-
-```python
- 1from isaacsim import SimulationApp
- 2
- 3simulation_app = SimulationApp({"headless": False})
- 4
- 5import isaacsim.core.utils.numpy.rotations as rot_utils
- 6import matplotlib.pyplot as plt
- 7import numpy as np
- 8from isaacsim.core.api import World
- 9from isaacsim.core.api.objects import DynamicCuboid
-10from isaacsim.sensors.camera import Camera
-11
-12my_world = World(stage_units_in_meters=1.0)
-13
-14# Add two cubes to the scene
-15cube_1 = my_world.scene.add(
-16    DynamicCuboid(
-17        prim_path="/new_cube_1",
-18        name="cube_1",
-19        position=np.array([5.0, 3, 1.0]),
-20        scale=np.array([0.6, 0.5, 0.2]),
-21        size=1.0,
-22        color=np.array([255, 0, 0]),
-23    )
-24)
-25
-26cube_2 = my_world.scene.add(
-27    DynamicCuboid(
-28        prim_path="/new_cube_2",
-29        name="cube_2",
-30        position=np.array([-5, 1, 3.0]),
-31        scale=np.array([0.1, 0.1, 0.1]),
-32        size=1.0,
-33        color=np.array([0, 0, 255]),
-34        linear_velocity=np.array([0, 0, 0.4]),
-35    )
-36)
-37
-38# Add a camera to the scene, facing the cubes
-39camera = Camera(
-40    prim_path="/World/camera",
-41    position=np.array([0.0, 0.0, 25.0]),
-42    frequency=20,
-43    resolution=(256, 256),
-44    orientation=rot_utils.euler_angles_to_quats(np.array([0, 90, 0]), degrees=True),
-45)
-46
-47# Add a ground plane to the scene
-48my_world.scene.add_default_ground_plane()
-49
-50# Reset the world and initialize the camera
-51my_world.reset()
-52camera.initialize()
-53
-54i = 0
-55# Collect motion vectors for each object in view of the camera
-56camera.add_motion_vectors_to_frame()
-57
-58# Run indefinitely, until the simulation is stopped (eg. via Ctrl+C)
-59for _ in range(101):
-60    my_world.step(render=True)
-61    if i == 100:
-62        # Find the 2D coordinates of the cubes in the image
-63        points_2d = camera.get_image_coords_from_world_points(
-64            np.array([cube_1.get_world_pose()[0], cube_2.get_world_pose()[0]])
-65        )
-66        # Project the 2D coordinates of the cubes in the image back to 3D world coordinates,
-67        # taking depth as z-position of the camera
-68        points_3d = camera.get_world_points_from_image_coords(points_2d, np.array([24.94, 24.9]))
-69        # Print both sets, demonstrating reprojection errors when comparing points_3D to the
-70        print(points_2d)
-71        print(points_3d)
-72        # Plot the RGB image
-73        plt.imsave("camera.png", camera.get_rgba()[:, :, :3])
-74        # Print the motion vectors collected by the camera
-75        print(camera.get_current_frame()["motion_vectors"])
-76    if my_world.is_playing():
-77        if my_world.current_time_step_index == 0:
-78            my_world.reset()
-79    i += 1
-80
-81
-82simulation_app.close()
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_camera_basic.py
 ```
 
-## Calibration and Camera Lens Distortion Models
+The example loads a warehouse environment, creates an `RtxCamera` at `/World/camera`, attaches `rgb` and `distance_to_image_plane` annotators via `CameraSensor`, and saves a rendered RGB frame to disk every 100 ticks under `_example_output_isaacsim.sensors.experimental.rtx/create_camera_basic/`. The frame at tick 100 looks like:
 
-Omniverse cameras support a variety of lens distortion models, described [here](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omniverse-cameras).
-The `isaacsim.sensors.camera.Camera` class includes APIs to set lens distortion parameters for each Omniverse camera lens distortion model.
+**RGB frame saved by `create_camera_basic.py` (tick 100, 480x640).**
 
-Calibration toolkits like OpenCV normally provide the calibration parameters as an intrinsic matrix and distortion coefficients. Omniverse includes native renderer support for the OpenCV pinhole and
-OpenCV fisheye lens distortion models. Isaac Sim provides two standalone examples demonstrating the use of the `Camera` class with OpenCV lens distortion models,
-located at `standalone_examples/api/isaacsim.sensors.camera/camera_opencv_pinhole.py` and `standalone_examples/api/isaacsim.sensors.camera/camera_opencv_fisheye.py`.
+### Tick Rate
 
-Portions of these examples are repeated below for reference, and can be run using using **Script Editor**, opened from **Window > Script Editor**.
-
-Note
-
-* Previously, the `Camera` class included APIs to approximate OpenCV pinhole and fisheye models distortion parameters by setting coefficients for the `fisheyePolynomial` distortion model. Now that OpenCV lens distortion models are natively supported, those APIs have been deprecated.
-* [Omniverse RTX Camera Projection Attributes](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#rtx-camera-projection-attributes-deprecated) have been deprecated as of Isaac Sim 5.0, in favor of the `OmniLensDistortion` [schemata](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omnilensdistortion-schemata). The deprecated attributes are still visible in the UI in the `Fisheye Lens` panel when selecting a Camera prim, but will be ignored if the you have set an `OmniLensDistortion` schema instead. Follow the instructions in [“How To Add Schemata to Cameras”](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omnilensdistortion-schemata) to see how to update Camera prim attributes for the new schemata in the UI.
-
-### OpenCV Fisheye
+The `tick_rate` parameter (Hz) on `RtxCamera` controls how frequently the camera renders. A value of `0` (the default) enables autotrigger mode, where the camera renders every simulation frame. Setting a nonzero value causes the camera to render at the specified frequency independently of the simulation step rate. This maps to the `omni:sensor:tickRate` prim attribute and requires the `OmniSensorAPI` schema to be applied to the Camera prim — `RtxCamera` does this automatically.
 
 ```python
-import isaacsim.core.utils.numpy.rotations as rot_utils
-import numpy as np
-from isaacsim.core.api import World
-from isaacsim.core.api.objects import DynamicCuboid
-from isaacsim.core.utils.stage import add_reference_to_stage
-from isaacsim.sensors.camera import Camera
-from isaacsim.storage.native import get_assets_root_path
-from PIL import Image, ImageDraw
+from isaacsim.sensors.experimental.rtx import RtxCamera
 
-# Desired image resolution, camera intrinsics matrix, and distortion coefficients
-# These values were selected to estimate distortion for the Realsense D455 camera, and
-# will vary for each individual camera.
-width, height = 1920, 1200
-camera_matrix = [[455.8, 0.0, 943.8], [0.0, 454.7, 602.3], [0.0, 0.0, 1.0]]
-distortion_coefficients = [0.05, 0.01, -0.003, -0.0005]
-
-# Camera sensor size and optical path parameters. These parameters are not the part of the
-# OpenCV camera model, but they are nessesary to simulate the depth of field effect.
-#
-# Note: To disable the depth of field effect, set the f_stop to 0.0. This is useful for debugging.
-# Set pixel size (microns)
-pixel_size = 3
-# Set f-number, the ratio of the lens focal length to the diameter of the entrance pupil (unitless)
-f_stop = 1.8
-# Set focus distance (meters) - chosen as distance from camera to cube
-focus_distance = 1.5
-
-# Add a ground plane to the scene
-usd_path = get_assets_root_path() + "/Isaac/Environments/Grid/default_environment.usd"
-add_reference_to_stage(usd_path=usd_path, prim_path="/ground_plane")
-
-# Add some cubes and a Camera to the scene
-cube_1 = DynamicCuboid(
-    prim_path="/new_cube_1",
-    name="cube_1",
-    position=np.array([0, 0, 0.5]),
-    scale=np.array([1.0, 1.0, 1.0]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
-)
-
-cube_2 = DynamicCuboid(
-    prim_path="/new_cube_2",
-    name="cube_2",
-    position=np.array([2, 0, 0.5]),
-    scale=np.array([1.0, 1.0, 1.0]),
-    size=1.0,
-    color=np.array([0, 255, 0]),
-)
-
-cube_3 = DynamicCuboid(
-    prim_path="/new_cube_3",
-    name="cube_3",
-    position=np.array([0, 4, 1]),
-    scale=np.array([2.0, 2.0, 2.0]),
-    size=1.0,
-    color=np.array([0, 0, 255]),
-)
-
-camera = Camera(
-    prim_path="/World/camera",
-    position=np.array([0.0, 0.0, 2.0]),  # 1 meter away from the side of the cube
-    frequency=30,
-    resolution=(width, height),
-    orientation=rot_utils.euler_angles_to_quats(np.array([0, 90, 0]), degrees=True),
-)
-camera.initialize()
-
-# Calculate the focal length and aperture size from the camera matrix
-((fx, _, cx), (_, fy, cy), (_, _, _)) = camera_matrix  # fx, fy are in pixels, cx, cy are in pixels
-horizontal_aperture = pixel_size * width * 1e-6  # convert to meters
-vertical_aperture = pixel_size * height * 1e-6  # convert to meters
-focal_length_x = pixel_size * fx * 1e-6  # convert to meters
-focal_length_y = pixel_size * fy * 1e-6  # convert to meters
-focal_length = (focal_length_x + focal_length_y) / 2  # convert to meters
-
-# Set the camera parameters, note the unit conversion between Isaac Sim sensor and Kit
-camera.set_focal_length(focal_length)
-camera.set_focus_distance(focus_distance)
-camera.set_lens_aperture(f_stop)
-camera.set_horizontal_aperture(horizontal_aperture)
-camera.set_vertical_aperture(vertical_aperture)
-
-camera.set_clipping_range(0.05, 1.0e5)
-
-# Set the distortion coefficients
-camera.set_opencv_fisheye_properties(cx=cx, cy=cy, fx=fx, fy=fy, fisheye=distortion_coefficients)
+# Render the Camera at 30 Hz independently of the simulation frame rate.
+camera = RtxCamera(path="/World/Camera", tick_rate=30.0)
 ```
 
-After running the snippet above and setting the viewport to the newly-created camera, validate that you see an image like the one below.
+`tick_rate` is the recommended replacement for the deprecated `frameSkipCount` input on `ROS2 Camera Helper`, `ROS2 Camera Info Helper`, and `UCX Camera Helper` nodes. See [Multi-Tick Rendering](Sensors.md) for the full migration guide and the list of related known issues.
 
-### OpenCV Pinhole
+## How to Collect Data from a Camera
 
-```python
-import isaacsim.core.utils.numpy.rotations as rot_utils
-import numpy as np
-from isaacsim.core.api import World
-from isaacsim.core.api.objects import DynamicCuboid
-from isaacsim.core.utils.stage import add_reference_to_stage
-from isaacsim.sensors.camera import Camera
-from isaacsim.storage.native import get_assets_root_path
-from PIL import Image, ImageDraw
+The recommended method for collecting data from a camera is to use the `CameraSensor` runtime class, which wraps an `RtxCamera` authoring object and manages Replicator annotators on its render product. For batched multi-camera workflows, use `TiledCameraSensor`. For stereoscopic depth simulation, use `SingleViewDepthCameraSensor` (see [Specialized Camera Types](Sensors.md) for the full sub-page).
 
-# Desired image resolution, camera intrinsics matrix, and distortion coefficients
-# These values were selected to estimate distortion for the Realsense D455 camera, and
-# will vary for each individual camera.
-width, height = 1920, 1200
-camera_matrix = [[958.8, 0.0, 957.8], [0.0, 956.7, 589.5], [0.0, 0.0, 1.0]]
-distortion_coefficients = [0.14, -0.03, -0.0002, -0.00003, 0.009, 0.5, -0.07, 0.017]
+### Annotators
 
-# Camera sensor size and optical path parameters. These parameters are not the part of the
-# OpenCV camera model, but they are nessesary to simulate the depth of field effect.
-#
-# Note: To disable the depth of field effect, set the f_stop to 0.0. This is useful for debugging.
-# Set pixel size (microns)
-pixel_size = 3
-# Set f-number, the ratio of the lens focal length to the diameter of the entrance pupil (unitless)
-f_stop = 1.8
-# Set focus distance (meters) - chosen as distance from camera to cube
-focus_distance = 1.5
+`CameraSensor` accepts a list of annotator names (`rgb`, `distance_to_camera`, `distance_to_image_plane`, `semantic_segmentation`, `motion_vectors`, etc.) at construction time and exposes the latest data through `get_data("annotator-name")`, which returns a `(warp.array, info_dict)` tuple. Run the basic example to see `rgb` and `distance_to_image_plane` collection end-to-end:
 
-# Add a ground plane to the scene
-usd_path = get_assets_root_path() + "/Isaac/Environments/Grid/default_environment.usd"
-add_reference_to_stage(usd_path=usd_path, prim_path="/ground_plane")
-
-# Add some cubes and a Camera to the scene
-cube_1 = DynamicCuboid(
-    prim_path="/new_cube_1",
-    name="cube_1",
-    position=np.array([0, 0, 0.5]),
-    scale=np.array([1.0, 1.0, 1.0]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
-)
-
-cube_2 = DynamicCuboid(
-    prim_path="/new_cube_2",
-    name="cube_2",
-    position=np.array([2, 0, 0.5]),
-    scale=np.array([1.0, 1.0, 1.0]),
-    size=1.0,
-    color=np.array([0, 255, 0]),
-)
-
-cube_3 = DynamicCuboid(
-    prim_path="/new_cube_3",
-    name="cube_3",
-    position=np.array([0, 4, 1]),
-    scale=np.array([2.0, 2.0, 2.0]),
-    size=1.0,
-    color=np.array([0, 0, 255]),
-)
-
-camera = Camera(
-    prim_path="/World/camera",
-    position=np.array([0.0, 0.0, 2.0]),  # 1 meter away from the side of the cube
-    frequency=30,
-    resolution=(width, height),
-    orientation=rot_utils.euler_angles_to_quats(np.array([0, 90, 0]), degrees=True),
-)
-camera.initialize()
-
-# Calculate the focal length and aperture size from the camera matrix
-((fx, _, cx), (_, fy, cy), (_, _, _)) = camera_matrix  # fx, fy are in pixels, cx, cy are in pixels
-horizontal_aperture = pixel_size * width * 1e-6  # convert to meters
-vertical_aperture = pixel_size * height * 1e-6  # convert to meters
-focal_length_x = pixel_size * fx * 1e-6  # convert to meters
-focal_length_y = pixel_size * fy * 1e-6  # convert to meters
-focal_length = (focal_length_x + focal_length_y) / 2  # convert to meters
-
-# Set the camera parameters, note the unit conversion between Isaac Sim sensor and Kit
-camera.set_focal_length(focal_length)
-camera.set_focus_distance(focus_distance)
-camera.set_lens_aperture(f_stop)
-camera.set_horizontal_aperture(horizontal_aperture)
-camera.set_vertical_aperture(vertical_aperture)
-
-camera.set_clipping_range(0.05, 1.0e5)
-
-# Set the distortion coefficients
-camera.set_opencv_pinhole_properties(cx=cx, cy=cy, fx=fx, fy=fy, pinhole=distortion_coefficients)
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_camera_basic.py
 ```
 
-After running the snippet above and setting the viewport to the newly-created camera, you should see an image like the one below.
+To select between CPU- and CUDA-resident annotator buffers, see the standalone example `standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_annotator_devices.py`.
 
-### Extrinsic Calibration
+### Tiled / Batched Cameras
+
+`TiledCameraSensor` packs many cameras into a single tiled render product, which is significantly more efficient than one render product per camera for reinforcement-learning and multi-environment workflows. Pass an explicit list of camera prim paths, a regex, an `RtxCamera`, or an `isaacsim.core.experimental.objects.Camera` instance, plus a per-tile `resolution`. `TiledCameraSensor` authors the prims with `RtxCamera`, so you can pass `tick_rate` to apply `OmniSensorAPI` tick-rate control across the batch.
+
+**Note**
+
+The tick rate applies to the batch as a whole. All cameras in a tiled sensor share one render product, and the renderer schedules ticks per render product rather than per tile, so all tiles render together at the shared rate and no tile can be throttled relative to the others. Batching cameras whose `omni:sensor:tickRate` values differ logs a warning: the first camera in the batch sets the rate for the whole render product and the remaining values are ignored, so the resulting rate depends on camera ordering. Cameras that must render at different rates belong to separate sensors. See [Tiled cameras tick as one sensor](Sensors.md) for details.
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_tiled.py
+```
+
+### Single-View Depth Cameras
+
+`SingleViewDepthCameraSensor` extends `CameraSensor` with stereoscopic-depth simulation post-processing (disparity, baseline, noise, outlier removal). See the [Single-View Post-Processing Pipeline](Sensors.md) sub-page for the full pipeline description. End-to-end example:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_stereoscopic_depth.py
+```
+
+## Specialized Camera Types
+
+Two specialized camera sensors build on `RtxCamera` and `CameraSensor` for depth and structured-light workflows:
+
+- [Depth Sensors](Sensors.md)
+- [Structured Light Cameras](Sensors.md)
+
+## Advanced Topics
+
+### Calibration and Camera Lens Distortion Models
+
+Omniverse cameras support a variety of lens distortion models, described [here](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omniverse-cameras). The `RtxCamera` class from `isaacsim.sensors.experimental.rtx` supports applying lens distortion schemas (e.g. `OmniLensDistortionOpenCvFisheyeAPI`, `OmniLensDistortionOpenCvPinholeAPI`) via the `schemas` parameter and setting distortion coefficients via the `attributes` parameter.
+
+Calibration toolkits like OpenCV normally provide the calibration parameters as an intrinsic matrix and distortion coefficients. Omniverse includes native renderer support for the OpenCV pinhole and OpenCV fisheye lens distortion models. Isaac Sim provides two standalone examples demonstrating the use of `RtxCamera` with OpenCV lens distortion models, located at `standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_opencv_pinhole.py` and `standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_opencv_fisheye.py`.
+
+**Note**
+
+- Previously, the `Camera` class included APIs to approximate OpenCV pinhole and fisheye models distortion parameters by setting coefficients for the `fisheyePolynomial` distortion model. Now that OpenCV lens distortion models are natively supported, those APIs have been deprecated.
+- [Omniverse RTX Camera Projection Attributes](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#rtx-camera-projection-attributes-deprecated) have been deprecated as of Isaac Sim 5.0, in favor of the `OmniLensDistortion` [schemata](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omnilensdistortion-schemata). The deprecated attributes are still visible in the UI in the `Fisheye Lens` panel when selecting a Camera prim, but will be ignored if you have set an `OmniLensDistortion` schema instead. Follow the instructions in [“How To Add Schemata to Cameras”](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omnilensdistortion-schemata) to see how to update Camera prim attributes for the new schemata in the UI.
+
+**Warning**
+
+Unlike other USD prim types, certain attributes on `Camera` prims are defined in tenths-of-stage-units rather than stage units. This means if you add a `Camera` to your stage from one defined with different stage units, those attributes (eg. focal length, aperture) will be scaled incorrectly. To address this, you can enable the `omni.usd.metrics.assembler.usdgeom` extension, which will automatically adjust the attributes to the correct units when adding a `Camera` prim to your stage. This extension is enabled by default in the Isaac Sim full app.
+
+#### OpenCV Fisheye
+
+Run the standalone example to create an `RtxCamera` with the `OmniLensDistortionOpenCvFisheyeAPI` schema applied:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_opencv_fisheye.py
+```
+
+After running the example and setting the viewport to the newly-created camera, validate that you see an image like the one below.
+
+#### OpenCV Pinhole
+
+Run the standalone example to create an `RtxCamera` with the `OmniLensDistortionOpenCvPinholeAPI` schema applied:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_opencv_pinhole.py
+```
+
+After running the example and setting the viewport to the newly-created camera, you should see an image like the one below.
+
+#### Extrinsic Calibration
 
 Extrinsic calibration parameters are normally provided by the calibration toolkits in a form of a transformation matrix. The convention between the axis and rotation order is important and it varies between the toolkits.
 
 To set the extrinsic parameters for the individual camera sensor, use the following example to convert the transformation matrix from the calibration toolkit to the Isaac Sim units:
 
 ```python
-import isaacsim.core.utils.numpy.rotations as rot_utils  # convenience functions for quaternion operations
+# Pseudocode -- adapt axis remapping and quaternion reordering to your calibration toolkit.
 import numpy as np
+from isaacsim.sensors.experimental.rtx import RtxCamera
 
 dX, dY, dZ = _, _, _  # Extrinsics translation vector from the calibration toolkit
 rW, rX, rY, rZ = _, _, _, _  # Note the order of the rotation parameters, it depends on the toolkit
 
-Camera(
-    prim_path="/rig/camera_color",
-    position=np.array([-dZ, dX, dY]),  # Note, translation in the local frame of the prim
-    orientation=np.array([rW, -rZ, rX, rY]),  # quaternion orientation in the world/ local frame of the prim
-    # (depends if translation or position is specified)
+RtxCamera(
+    "/rig/camera_color",
+    positions=np.array([-dZ, dX, dY]),  # Translation in the local frame of the prim
+    orientations=np.array([rW, -rZ, rX, rY]),  # Quaternion orientation (wxyz) in the world/local frame
+    # (depends if translations or positions is specified)
 )
 ```
 
 As an alternative, the camera sensor can be attached to a prim. In that case, the camera sensor will inherit the position and orientation from the prim.
 
 ```python
-import isaacsim.core.utils.prims as prim_utils
-from isaacsim.sensors.camera import Camera
+from isaacsim.sensors.experimental.rtx import RtxCamera
 
-camera_prim = prim_utils.create_prim(
-    prim_path="/World/camera",
-    prim_type="Camera",
-    # translation = ...
-    # orientation = ...
-)
-
-camera = Camera(
-    prim_path="/World/camera",
+# Create a camera prim with the OmniSensorAPI schema
+cam = RtxCamera(
+    "/World/camera",
+    # translations = ...
+    # orientations = ...
 )
 ```
 
-## Creating Camera Sensor Rigs
+### Exposing the ISP Camera Pipeline
+
+The `omni.sensors.nv.camera` extension [simulates the camera sensor and Image Signal Processor (ISP) pipeline](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omni-sensors-nv-camera-extension). Isaac Sim includes a standalone example that configures the ISP pipeline via the `OmniSensorGenericCameraCoreAPI` USD schema and saves the introspection output from every pipeline stage as viewable images. You can use these outputs to test your own ISP against images rendered in RTX, or compare them with the Omniverse-simulated ISP output.
+
+Refer to the [extension documentation](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omni-sensors-nv-camera-extension) for details on individual pipeline stages and schema attributes.
+
+**Note**
+
+The sample ISP program bundled with `omni.sensors.nv.camera` is only available on Linux x86_64. Running the example on any other platform will print an informative message and exit early. If you have your own ISP program for a different platform, update the `_isp_program_path` variable in the script to point to it, and comment-out the platform check.
+
+Run the example:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_isp_pipeline.py
+```
+
+The example renders 20 frames and saves output from each ISP stage to the `camera_isp_pipeline_outputs` directory. The pipeline stages, in order, are described below.
+
+**HDR texture read** — the raw HDR radiance buffer read from the renderer before any sensor processing.
+
+**Color correction** — applies black-level subtraction, white-balance gains, a 3x3 color-correction matrix, and sensor-response scaling.
+
+**CFA encoding** — encodes the RGB image into a single-channel Bayer mosaic using the configured Color Filter Array pattern (GRBG in this example).
+
+**Noise simulation** — adds Gaussian and shot noise to the Bayer image to approximate real sensor behavior.
+
+**Companding** — applies a piecewise-linear tone curve that compresses the high-dynamic-range Bayer data into a lower bit depth.
+
+**ISP output** — the fully processed image after the on-chip ISP program runs (demosaic, denoise, tone-map, and color grading).
+
+**YUV conversion** — the final ISP output converted from RGB to YUV color space.
+
+### Camera Sensor Rigs
 
 The camera sensor rig is a collection of camera sensors that are attached to a single prim. It can be assembled from the individual sensors, that are either created manually or derived from the calibration parameters.
 
-This will be a short discussion on how we created a digital twin of the Intel® RealSense™ Depth Camera D455. The USD for the camera can be found in the content folder as: `` `/Isaac/Sensors/Intel/RealSense/rsd455.usd ``.
+This will be a short discussion on how we created a digital twin of the RealSense™ Depth Camera D455. The USD for the camera can be found in the content folder as: `/Isaac/Sensors/RealSense/D455/rsd455.usd`.
 
-There are three visual sensors, and one IMU sensor on the RealSense. Their placement relative to the camera origin was taken from the layout diagram in
-the [TechSpec document](https://www.intelrealsense.com/wp-content/uploads/2023/07/Intel-RealSense-D400-Series-Datasheet-July-2023.pdf) from [Intel’s web site](https://www.intelrealsense.com/depth-camera-d455/).
+There are three visual sensors, and one IMU sensor on the RealSense. Their placement relative to the camera origin was taken from the layout diagram in the [TechSpec document](https://www.intelrealsense.com/wp-content/uploads/2023/07/Intel-RealSense-D400-Series-Datasheet-July-2023.pdf) from [Intel’s web site](https://www.intelrealsense.com/depth-camera-d455/).
 
-Most camera parameters were also found in the TechSpec, for example, the USD parameter `fStop` is the denominator of the F Number from the TechSpec; the `focalLength` is the Focal Length, and the `ftheatMaxFov`
-is the Diagonal Field of View. However, some parameters, like the `focusDistance` were estimated by comparing real output and informed guesses.
+Most camera parameters were also found in the TechSpec, for example, the USD parameter `fStop` is the denominator of the F Number from the TechSpec; the `focalLength` is the Focal Length, and the `ftheatMaxFov` is the Diagonal Field of View. However, some parameters, like the `focusDistance` were estimated by comparing real output and informed guesses.
 
-The `horizontalAperture` and `verticalAperture` in that example are derived from the technical specification. From the TechSpec, the left, right, and color sensors are listed as a OmniVision Technologies OV9782, and
-the [Tech Spec](https://www.ovt.com/products/ov09782-ga4a/) for that sensor lists the image area as 3896 x 2453 µm. We used that as the aperture sizes.
+The `horizontalAperture` and `verticalAperture` in that example are derived from the technical specification. From the TechSpec, the left, right, and color sensors are listed as a OmniVision Technologies OV9782, and the [Tech Spec](https://www.ovt.com/products/ov09782-ga4a/) for that sensor lists the image area as 3896 x 2453 µm. We used that as the aperture sizes.
 
 The resolution for the depth and color cameras are 1280 x 800, but it’s up to you to attach a render product of that size to the outputs.
 
-The `Pseudo Depth` camera is a stand in for the depth image created by the camera’s firmware. We don’t attempt to copy the algorithms that create the image from stereo, but the `Camera_Pseudo_Depth` component
-is a convenience camera that can return the scene depth as seen from that camera position between the left and right stereo cameras. It would be more accurate to create a depth image from stereo, and if
-the same algorithm that is used in the RealSense was used then the same results (including artifacts) would be produced.
+The `Pseudo Depth` camera is a stand in for the depth image created by the camera’s firmware. We don’t attempt to copy the algorithms that create the image from stereo, but the `Camera_Pseudo_Depth` component is a convenience camera that can return the scene depth as seen from that camera position between the left and right stereo cameras. It would be more accurate to create a depth image from stereo, and if the same algorithm that is used in the RealSense was used then the same results (including artifacts) would be produced.
 
-## Exposing the Pre-ISP Camera Pipeline
-
-The `omni.sensors.nv.camera` extension [simulates the camera sensor and image signal processor (ISP) pipeline](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omni-sensors-nv-camera-extension).
-
-Isaac Sim 5.1 now includes a standalone example demonstrating how to render and save output from each step of the pre-ISP camera pipeline, including color correction, CFA encoding, and companding, for users who
-would like to test their own ISP using images rendered in Omniverse, or compare the output of their ISP with the output of the Omniverse simulatedISP.
-
-Refer to the [extension documentation](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omni-sensors-nv-camera-extension) for more details on the camera pipeline.
-
-Run the example via:
-
-```python
-# ./python.sh standalone_examples/api/isaacsim.sensors.camera/camera_pre_isp_pipeline.py --draw-output
-```
-
-The example will render and save output from three pre-ISP steps, by default in the `pre_isp_camera_pipeline_outputs` directory. The HDR buffer, raw sensor output, and ISP output from the example are shown below:
-
-## Camera Inspector Extension
+### Camera Inspector Extension
 
 The Camera Inspector Extension allows you to:
 
-* Create multiple viewports for each camera
-* Check camera coverage
-* Get and set camera poses in the desired frames
+- Create multiple viewports for each camera
+- Check camera coverage
+- Get and set camera poses in the desired frames
 
-### Launching Extension
+#### Launching Extension
 
 To open the Camera Inspector extension:
 
@@ -455,191 +265,801 @@ To open the Camera Inspector extension:
 4. When adding a new camera, you must click the Refresh button to ensure that the extension finds this new camera.
 5. Select the camera you want to inspect.
 
-### Camera State Textbox
+#### Camera State Textbox
 
-The **Camera State** textbox near the top of the extension provides a convenient way to copy the position and orientation of your camera directly into code.
-Click the copy icon on the right of the textbox to copy to your clipboard.
+The **Camera State** textbox near the top of the extension provides a convenient way to copy the position and orientation of your camera directly into code. Click the copy icon on the right of the textbox to copy to your clipboard.
 
-### Creating a Viewport
+#### Creating a Viewport
 
 With the camera selected, you can create a new viewport for your camera.
 
 1. Click on the **Create Viewport** button to the right of the camera dropdown menu.
 
-   > By default, this creates a new viewport and assigns the current selected Camera to it.
+   By default, this creates a new viewport and assigns the current selected Camera to it.
+
 2. Assign different cameras to different viewports using the two dropdown menus and buttons in the extension:
 
-   > 
 3. After launching your viewport, you can change the resolution using the menu in the top left and going to **Viewport**.
 
-   > Note
-   >
-   > When changing the resolution, Omniverse Kit only supports square pixels. This means that the resolution aspect ratio must be the same as the aperture ratio.
-   >
-   > 
+   **Note**
+
+   When changing the resolution, Omniverse Kit only supports square pixels. This means that the resolution aspect ratio must be the same as the aperture ratio.
+
+## Standalone Examples
+
+For end-to-end examples of creating and collecting data from camera sensors, refer to the following.
+
+**Basic Creation and Visualization**
+
+```bash
+# Basic camera creation with rgb + distance_to_image_plane annotators in a warehouse scene
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_camera_basic.py
+```
+
+**Specialized Cameras**
+
+```bash
+# Single-view stereoscopic depth sensor
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_camera_depth_sensor.py
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_stereoscopic_depth.py
+
+# Structured light camera
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_structured_light.py
+```
+
+**Batched / Tiled**
+
+```bash
+# TiledCameraSensor for multi-camera batched rendering
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_tiled.py
+```
+
+**Calibration**
+
+```bash
+# OpenCV pinhole and fisheye lens distortion models on RtxCamera
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_opencv_pinhole.py
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_opencv_fisheye.py
+```
+
+**Annotator Device Selection**
+
+```bash
+# CPU vs CUDA-resident annotator buffers
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_annotator_devices.py
+```
+
+**ISP Pipeline**
+
+```bash
+# Per-stage ISP pipeline introspection (Linux x86_64 only)
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_isp_pipeline.py
+```
+
+**ROS 2 Integration**
+
+```bash
+# Publish camera frames over ROS 2
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_ros.py
+```
 
 ---
 
+<!-- page: sensors/isaacsim_sensors_camera_depth | Depth Sensors -->
+
 # Depth Sensors
+
+Tool Reference
 
 ## Stereoscopic Depth Cameras
 
 ### Single-View Post-Processing Pipeline
 
-Isaac Sim models stereoscopic depth cameras using a single camera view through the `isaacsim.sensors.camera.SingleViewDepthSensor` class. This class wraps around `isaacsim.sensors.camera.Camera`, and
-includes APIs for configuring a post-processing pipeline for stereoscopic depth estimation from a single Camera prim. The process by which the renderer models disparity and noise from a single camera view
-is described in detail [here](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.camera/0.21.0-coreapi/camera_extension.html#single-view-depth-camera).
+Isaac Sim models stereoscopic depth cameras using a single camera view through the `isaacsim.sensors.experimental.rtx.SingleViewDepthCameraSensor` class. This class wraps around `isaacsim.sensors.experimental.rtx.RtxCamera`, and includes APIs for configuring a post-processing pipeline for stereoscopic depth estimation from a single Camera prim. The process by which the renderer models disparity and noise from a single camera view is described in detail [here](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.camera/latest/camera_extension.html#single-view-depth-camera).
 
 #### Standalone Python
 
-Check out the standalone example located at `standalone_examples/api/isaacsim.sensors.camera/camera_stereoscopic_depth.py` for an example of how to use the `isaacsim.sensors.camera.SingleViewDepthSensor` class
-and the [new Annotators provided in Replicator](https://docs.omniverse.nvidia.com/extensions/latest/ext_replicator/annotators_details.html).
+Check out the standalone example located at `standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_stereoscopic_depth.py` for an example of how to use the `SingleViewDepthCameraSensor` class from `isaacsim.sensors.experimental.rtx` and the [new Annotators provided in Replicator](https://docs.omniverse.nvidia.com/extensions/latest/ext_replicator/annotators_details.html).
 
 When running the standalone example, a basic set of colored shapes in the Black Grid environment are in the viewport, like below:
 
 Now, examine the disparity map generated by the depth sensor as follows:
 
-1. Select the camera render product in the viewport.
+1. Select the *camera* render product in the viewport.
 2. Click **Render Settings > Post Processing > Depth Sensor** to examine the depth sensor post-processing pipeline settings.
 3. Tick the checkbox for **Depth Sensor**.
 4. Select **Disparity** from the **RGB Depth Output Mode** dropdown.
 
 The settings will look like the following:
 
-Note
+**Note**
 
-To learn more about these Post Processing settings, visit [Single View Depth Camera documentation](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.camera/0.21.0-coreapi/camera_extension.html#single-view-depth-camera).
+To learn more about these Post Processing settings, visit [Single View Depth Camera documentation](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.camera/latest/camera_extension.html#single-view-depth-camera).
 
 Verify that you see the disparity map in the viewport, like below:
 
-Note
+**Note**
 
-Any settings under **Render Settings > Post Processing > Depth Sensor** will be applied to all render products in the scene (including the viewport). The `isaacsim.sensors.camera.SingleViewDepthSensor` class
-enables configuration of individual render products as depth sensors.
+Any settings under **Render Settings > Post Processing > Depth Sensor** will be applied to all render products in the scene (including the viewport). The `isaacsim.sensors.experimental.rtx.SingleViewDepthCameraSensor` class enables configuration of individual render products as depth sensors.
 
 Close the Isaac Sim UI and rerun the standalone example as follows:
 
-```python
-./python.sh standalone_examples/api/isaacsim.sensors.camera/camera_stereoscopic_depth.py --test
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_stereoscopic_depth.py --test
 ```
 
-Isaac Sim will now run the standalone example in headless mode and generate the following output from Annotators
-attached to the `camera` render product. The first image is output from the `DepthSensorDistance` Annotator (`depth_sensor_distance.png`), and the
-second image is output from the `DistanceToImagePlane` Annotator (`distance_to_image_plane.png`).
-
-Warning
-
-When using any of the new depth AOVs, you might see the following (or similar) errors:
-
-```python
-[Error] [rtx.postprocessing.plugin] DepthSensor: Texture sizes do not match: inColorTexDesc 1920x1080x1:11@0 inDepthTexDesc 1500x843x1:33@0
-[Error] [rtx.postprocessing.plugin] DepthSensor: Failed to allocate view resources for view 1 device 0
-[Error] [carb.scenerenderer-rtx.plugin] Failed to export AOV 38 to render product. The renderer did not generate the AOV texture
-```
-
-These errors are expected for the first frame of the depth simulation and will be corrected in a future release.
+Isaac Sim will now run the standalone example in headless mode and generate the following output from Annotators attached to the `camera` render product. The first image is output from the `DepthSensorDistance` Annotator (`depth_sensor_distance.png`), and the second image is output from the `DistanceToImagePlane` Annotator (`distance_to_image_plane.png`).
 
 ### Depth Camera Asset Wrapper
 
-Isaac Sim supports several official [Depth Sensors](Sensors.md). These can be automatically loaded as references on a stage
-using the `isaacsim.sensors.camera.SingleViewDepthSensorAsset` class. This API will search the asset for ``` RenderProduct``prims specifying single-view depth
-sensor characteristics, tailored for a specific camera in the asset, then wrap those ``Camera ``` prims as `SingleViewDepthSensor` instances. By loading the
-asset in this manner, you will have full control over the post-processing pipeline for each depth sensor in the asset, and can attach any number of Annotators
-to the `SingleViewDepthSensor` instances through its API.
+Isaac Sim supports several official [Depth Sensors](Isaac_Sim_Assets.md). These can be loaded as USD references on a stage using `RtxCamera.create()` from `isaacsim.sensors.experimental.rtx`. When `SingleViewDepthCameraSensor` subsequently wraps the resulting `RtxCamera`, it automatically detects any `RenderProduct` prims embedded in the asset that have `OmniSensorDepthSensorSingleViewAPI` applied and are linked to the loaded camera, then copies their depth sensor attributes onto the dynamically created render product. This gives you full control over the post-processing pipeline for each depth sensor in the asset and allows any number of annotators to be attached through the `SingleViewDepthCameraSensor` API.
 
-Note
+**Warning**
+
+Do not rename or reparent UI-created depth sensors. In Python workflows, finalize prim paths before constructing `SingleViewDepthCameraSensor`.
+
+**Note**
 
 Attribute specification for `Camera` prims in the official assets linked above are tentative, and can change in future asset updates or releases.
 
 #### Script Editor
 
-As an example, you can load the Intel Realsense D455 depth camera asset and attach an annotator to the depth sensor by running the
-following snippet in the Script Editor:
+As an example, you can load the Realsense D455 depth camera asset and attach an annotator to the depth sensor by running the following snippet in the Script Editor:
 
 ```python
-from isaacsim.sensors.camera import SingleViewDepthSensorAsset
+from isaacsim.sensors.experimental.rtx import RtxCamera, SingleViewDepthCameraSensor
 from isaacsim.storage.native import get_assets_root_path
 
-# Add Realsense D455 to the stage
-asset_path = get_assets_root_path() + "/Isaac/Sensors/Intel/RealSense/rsd455.usd"
-realsense_d455 = SingleViewDepthSensorAsset(prim_path="/World/realsense_d455", asset_path=asset_path)
+assets_root_path = get_assets_root_path()
 
-# Initialize all depth sensor prims in the asset, creating render products
-# attached to HydraTextures for each.
-realsense_d455.initialize()
+# Load the Realsense D455 depth camera asset as a USD reference.
+# RtxCamera.create() discovers the Camera prim inside the asset automatically.
+cam = RtxCamera.create(
+    "/World/D455",
+    usd_path=assets_root_path + "/Isaac/Sensors/RealSense/D455/rsd455.usd",
+)
 
-# Print prim paths for all available depth sensors in the asset
-print(realsense_d455.get_all_depth_sensor_paths())
-
-# Get a specific depth sensor by camera prim path
-depth_sensor = realsense_d455.get_child_depth_sensor("/World/realsense_d455/RSD455/Camera_Pseudo_Depth")
-
-# Attach an Annotator to the depth sensor
-depth_sensor.attach_annotator("DepthSensorDistance")
+# Wrap with SingleViewDepthCameraSensor. Depth sensor attributes (baseline,
+# focal length, noise, etc.) are automatically copied from the RenderProduct
+# prims already embedded in the asset.
+sensor = SingleViewDepthCameraSensor(
+    cam,
+    resolution=(720, 1280),
+    annotators=["depth_sensor_distance"],
+)
+sensor.set_enabled_post_processing(True)
 ```
 
 Observe the Stage window indicates the Realsense D455 depth camera asset has been loaded.
 
-Next, observer the Layer window indicates the appropriate `RenderProduct` prim has been created, with a
-HydraTexture and `DepthSensorDistance` `RenderVar` attached:
+Next, observer the Layer window indicates the appropriate `RenderProduct` prim has been created, with a HydraTexture and `DepthSensorDistance` `RenderVar` attached:
 
 ### Building a Depth Sensor Model in Isaac Sim
 
 #### Updating Existing Assets to Use Depth Sensors
 
-Isaac Sim provides a convenient API to update an existing asset to use depth sensors using the `isaacsim.sensors.camera.SingleViewDepthSensorAsset` class. The following example demonstrates how to update a new `Camera` prim
-as a depth sensor, then export it as a USD file that can be loaded as a reference in other stages using `isaacsim.sensors.camera.SingleViewDepthSensorAsset`.
+Isaac Sim provides a convenient API to build a depth camera USD asset using `RtxCamera` and `SingleViewDepthCameraSensor.add_template_render_product` from `isaacsim.sensors.experimental.rtx`. The following example creates an `RtxCamera` prim, embeds a template `RenderProduct` with `OmniSensorDepthSensorSingleViewAPI` applied, and exports the result as a USD asset:
 
-```python
-./python.sh standalone_examples/api/isaacsim.sensors.camera/camera_add_depth_sensor.py
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_camera_depth_sensor.py
 ```
 
-Running the example will create a new `example_camera_with_depth_sensor.usd` asset in the local directory.
-After opening the new asset in Isaac Sim, observe the following in the **Stage** window:
+Running the example will create a new `example_camera_with_depth_sensor.usd` asset under `_example_output_isaacsim.sensors.experimental.rtx/create_camera_depth_sensor/` in the working directory.
 
-Observe the new render product prim has been created and associated to the `Camera` prim, with the custom
-value set for the `omni:rtx:post:depthSensor:baselineMM` attribute.
+Then, open the new asset in Isaac Sim, and observe the following in the **Stage** window:
 
-Open a new stage, and run the following snippet in the **Script Editor** to load the new asset as a reference:
+Observe the new render product prim has been created and associated to the `Camera` prim, with the custom value set for the `omni:rtx:post:depthSensor:baselineMM` attribute.
+
+Open a new stage, and run the following snippet in the **Script Editor** to load the exported asset as a reference using `RtxCamera.create`. `SingleViewDepthCameraSensor` will automatically detect the embedded template render product and copy its depth sensor attributes onto the dynamically created render product:
 
 ```python
-from isaacsim.sensors.camera import SingleViewDepthSensorAsset
+import os
 
-asset_path = "example_camera_with_depth_sensor.usd"
-example_depth_sensor = SingleViewDepthSensorAsset(prim_path="/example_depth_sensor", asset_path=asset_path)
-example_depth_sensor.initialize()
+from isaacsim.sensors.experimental.rtx import RtxCamera, SingleViewDepthCameraSensor
+
+usd_path = os.path.join(
+    os.getcwd(),
+    "_example_output_isaacsim.sensors.experimental.rtx",
+    "create_camera_depth_sensor",
+    "example_camera_with_depth_sensor.usd",
+)
+
+cam = RtxCamera.create("/World/depth_sensor", usd_path=usd_path)
+sensor = SingleViewDepthCameraSensor(cam, resolution=(720, 1280), annotators=["depth_sensor_distance"])
+sensor.set_enabled_post_processing(True)
 ```
 
-Observe in the Layer window the new render product is appropriately created, with the custom value set for the `omni:rtx:post:depthSensor:baselineMM` attribute.
+Observe in the Layer window the new render product is appropriately created and named `camera_sensor_[random number]`, with the custom value set for the `omni:rtx:post:depthSensor:baselineMM` attribute.
 
 #### Creating a New Depth Sensor Asset
 
-As noted earlier, the [Single-View Post-Processing Pipeline](#isaacsim-sensors-camera-depth-stereoscopic-pipeline) is intended to model stereoscopic depth cameras specifically, not (eg.) time-of-flight
-sensors or structured light sensors. This section will link to other sections of Isaac Sim documentation to describe a general process for building a new stereoscopic
-depth sensor model, but should not be used as a template for other types of depth sensors.
+As noted earlier, the [Single-View Post-Processing Pipeline](Sensors.md) is intended to model stereoscopic depth cameras specifically, not (eg.) time-of-flight sensors or structured light sensors. This section will link to other sections of Isaac Sim documentation to describe a general process for building a new stereoscopic depth sensor model, but should not be used as a template for other types of depth sensors.
 
 1. Use any of the supported Isaac Sim [Importers and Exporters](Importers_and_Exporters.md) to import an existing model of the depth sensor into USD.
 2. Add `Camera` prims to appropriate locations in the model and save the asset.
 3. Build a test environment in USD, positioning objects and the depth sensor in the environment to accurately model a real-world test rig.
 4. If using OpenCV to calibrate the real-world cameras, apply the OpenCV lens distortion schemas to the `Camera` prims, as described in [Calibration and Camera Lens Distortion Models](Sensors.md).
 5. Calibrate camera intrinsics and extrinsics for each Camera prim by comparing rendered images to real-world images and tuning Camera prim attributes.
-6. When the camera intrinsics and extrinsics are calibrated, refer to examples in [Standalone Python](#isaacsim-sensors-camera-depth-stereoscopic-standalone) to script the post-processing pipeline: apply the depth sensor schema to a render product
-   attached to the depth sensor `Camera` prim, set attributes, render a depth image, and compare the rendered depth image to the real-world depth image. Update depth sensor schema attributes, and repeat the process until the
-   rendered depth image matches the real-world depth image within some acceptable threshold.
+6. When the camera intrinsics and extrinsics are calibrated, refer to examples in [Standalone Python](Sensors.md) to script the post-processing pipeline: apply the depth sensor schema to a render product attached to the depth sensor `Camera` prim, set attributes, render a depth image, and compare the rendered depth image to the real-world depth image. Update depth sensor schema attributes, and repeat the process until the rendered depth image matches the real-world depth image within some acceptable threshold.
 
 ---
 
+<!-- page: sensors/isaacsim_sensors_camera_structured_light | Structured Light Cameras -->
+
+# Structured Light Cameras
+
+Tool Reference
+
+Isaac Sim models structured light cameras through the `isaacsim.sensors.experimental.rtx.StructuredLightCamera` class. Structured light imaging works by projecting a known pattern onto a scene and capturing the deformation of that pattern from a camera offset from the projector. Cycling through a sequence of patterns and reconstructing the deformation between projector and camera frames allows fine-grained depth recovery. Real structured light rigs commonly use phase-shifting sinusoids, gray-code stripes, or De Bruijn patterns; the per-pattern exposure is typically on the order of microseconds to milliseconds, which keeps the captured scene effectively static across the pattern sequence.
+
+## Overview
+
+`StructuredLightCamera` is a subclass of `isaacsim.sensors.experimental.rtx.RtxCamera`. In addition to the underlying USD `Camera` prim, it creates a parent `Xform` (default `{path}/projectors`) populated with one `UsdLux.RectLight` per projector pattern. Each `RectLight` has the `ShapingAPI` schema applied, the projector pattern as its `inputs:texture:file`, the projector direction texture as its `projector:directionTexture:file`, `isProjector=True`, and `visibleInPrimaryRay=False`. At any given simulation time exactly one `RectLight` is visible.
+
+Pattern selection is **simulation-time-driven**:
+
+- The constructor accepts a `projector_timestamps` list of rational tuples `(numerator, denominator)`, one per pattern. Each tuple is the simulation time (in seconds) at which that pattern becomes active. The first entry must represent \(t = 0\) (typically `(0, 1)`; any `(0, k)` is accepted), and the list must be strictly increasing. Rational tuples avoid the floating-point precision issues that arise when timestamps span sub-millisecond resolution. If `projector_timestamps` is omitted, the schedule defaults to `[(i, 30) for i in range(N)]` (a 30 Hz uniform cadence).
+- On every Kit app-update tick, an observer reads the current timeline value, computes `current_time mod cycle_period`, and selects the pattern whose timestamp is the largest one less than or equal to the resulting phase. The cycle period defaults to `timestamps[-1] + (timestamps[1] - timestamps[0])` for \(N \geq 2\) patterns, or `Fraction(1, 30)` for \(N = 1\). It can be overridden via `projector_cycle_period`.
+
+Because pattern intervals are typically much smaller than a single physics step, the class emits a one-time warning at the first observed simulation `dt` larger than the minimum interval between consecutive patterns (including the wrap-around from the last pattern back to the first), and a per-tick warning whenever a single tick advances the active pattern by more than one index.
+
+## Data acquisition
+
+`StructuredLightCamera` is an authoring class — it creates and manages USD prims but does not retrieve image data on its own. To capture frames, wrap an instance in `isaacsim.sensors.experimental.rtx.CameraSensor`:
+
+```python
+from pathlib import Path
+
+import omni.kit.app
+from isaacsim.sensors.experimental.rtx import CameraSensor, StructuredLightCamera
+
+# Resolve the bundled structured-light test patterns shipped with the extension.
+ext_root = (
+    omni.kit.app.get_app().get_extension_manager().get_extension_path_by_module("isaacsim.sensors.experimental.rtx")
+)
+data_dir = Path(ext_root) / "isaacsim/sensors/experimental/rtx/tests/data/structured_light_camera"
+patterns = [data_dir / "patterns" / f"image_{i:02d}.png" for i in range(10)]
+direction_texture = data_dir / "projector_opencv_pinhole_4000x2880_2025_10_08_10_51_18.exr"
+
+# 10 patterns spaced over 0 - 2 ms with variable intervals. Rational tuples
+# avoid floating-point error at sub-millisecond resolution.
+projector_timestamps = [
+    (0, 1),
+    (19, 100_000),
+    (41, 100_000),
+    (62, 100_000),
+    (4, 5_000),
+    (101, 100_000),
+    (61, 50_000),
+    (141, 100_000),
+    (179, 100_000),
+    (1, 500),
+]
+
+# Create the camera at a root-level path. The projector RectLight prims are
+# created at ``/structured_light_camera/projectors`` and cycle automatically
+# based on the current simulation time.
+cam = StructuredLightCamera(
+    "/structured_light_camera",
+    projector_light_patterns=patterns,
+    projector_direction_texture=direction_texture,
+    projector_timestamps=projector_timestamps,
+    projector_intensity=150_000.0,
+)
+
+# Wrap the camera in a CameraSensor with the rgb annotator to retrieve frames.
+sensor = CameraSensor(cam, resolution=(720, 1280), annotators=["rgb"])
+```
+
+The `CameraSensor` owns a Replicator render product against the same Camera prim, and there are two complementary ways to get image data out of it:
+
+- **Manual annotator pull** — construct the sensor with the desired annotators (`annotators=["rgb"]` above) and call `sensor.get_data("rgb")` from your own loop. The snippet above uses this pattern.
+- **Replicator writer** — leave `annotators=[]` and call `sensor.attach_writer("BasicWriter", output_dir=..., rgb=True)` (or any other Replicator writer). Each `rep.orchestrator.step` then automatically dispatches a write to disk without any custom plumbing in your loop. See the [Standalone Python](Sensors.md) section for an end-to-end example of this pattern.
+
+Drive the capture with `rep.orchestrator.step` rather than a free-running application loop. The orchestrator guarantees that a frame (and every requested `rt_subframes` subframe) completes before the writer is dispatched. Polling annotators directly from a free-running loop can drop frames, because nothing synchronizes the read against renderer completion.
+
+## Render settings
+
+A projected pattern is high-frequency detail, so the anti-aliasing mode materially affects whether the pattern survives into the captured image.
+
+Isaac Sim defaults to Deep Learning Super Sampling (DLSS) in `Performance` mode, which renders below the render product’s resolution and upscales the result with a temporal network. At low render product resolutions, this undersamples a projector pattern: fine detail washes out into a uniform brightening, and the effect is worst when the camera or the projector moves, because the temporal component smears the pattern across frames. At 1280x800 the loss is severe enough to destroy dot-pattern contrast entirely under continuous camera motion.
+
+Choose one of the following when the capture has to preserve the projected pattern:
+
+| Mode | Setting | When to use |
+| --- | --- | --- |
+| Deep Learning Anti-Aliasing (DLAA) | `/rtx/post/aa/op = 4` | Preferred when image quality matters more than render time. DLAA runs the same network as DLSS at native resolution, so it performs no upscaling and preserves the pattern independently of camera speed. |
+| DLSS `Auto` | `/rtx/post/aa/op = 3` and `/rtx/post/dlss/execMode = 3` | Scales the upscaling ratio to the output resolution automatically. At low resolutions it selects a ratio equivalent to DLAA quality, so it is a reasonable default when resolutions vary across a run. |
+
+Set the mode before you create the render product:
+
+```python
+import carb.settings
+
+settings = carb.settings.get_settings()
+
+# DLAA runs anti-aliasing at native resolution instead of upscaling, so it preserves
+# the high-frequency projected pattern. Set this before creating the render product.
+settings.set("/rtx/post/aa/op", 4)
+```
+
+For the full list of DLSS execution modes and their performance trade-offs, see [Adjust DLSS Performance Mode](Isaac_Sim_Performance_Optimization_Handbook.md).
+
+## Standalone Python
+
+The standalone example at `standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_structured_light.py` demonstrates capturing a 10-pattern sequence using the Replicator Orchestrator and a `BasicWriter`. The example:
+
+- Loads the bundled structured-light patterns and projector direction texture from the extension’s `tests/data/structured_light_camera/` directory.
+- Builds a 1000-unit white PBR cube as an enclosure, with the camera and coincident projector at the origin.
+- Drives `rep.orchestrator.step(rt_subframes=32, delta_time=<interval>)` once per pattern, where `<interval>` is the difference between consecutive timestamps. Because `timestamps[0]` is always zero, the first step’s `delta_time` is also zero, so the orchestrator captures pattern 0 at \(t = 0\) before advancing.
+- Attaches a `BasicWriter` to the sensor so each step writes one `rgb_NNNN.png` to the example’s output directory.
+
+**Note**
+
+This example demonstrates the API plumbing — pattern cycling, RectLight cluster authoring, calibrated camera intrinsics, and Orchestrator capture. The camera and projector share an origin and so it does **not** model a real depth-recovery rig (which would have a non-zero baseline between camera and projector). For a depth-recovery workflow, position the projector with `projector_position` / `projector_orientation` offset from the camera and adjust the captured-pattern triangulation accordingly.
+
+Run the example:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/camera_structured_light.py
+```
+
+After the script completes, the output directory `_example_output_isaacsim.sensors.experimental.rtx/camera_structured_light/` contains 10 RGB frames named `rgb_0000.png` through `rgb_0009.png`, plus a `metadata.txt` file recording the writer name, version, and Replicator global seed.
+
+**Pattern 0**
+
+**Pattern 1**
+
+**Pattern 2**
+
+**Pattern 3**
+
+**Pattern 4**
+
+**Pattern 5**
+
+**Pattern 6**
+
+**Pattern 7**
+
+**Pattern 8**
+
+**Pattern 9**
+
+**Note**
+
+Your output images may differ from those shown above due to variance in the renderer across different hardware and driver configurations.
+
+---
+
+<!-- page: sensors/isaacsim_sensors_camera_usd_tutorial | Authoring a Camera Sensor USD Asset -->
+
+# Authoring a Camera Sensor USD Asset
+
+Tutorial
+
+This tutorial demonstrates how to author a reusable camera sensor asset in USD for Isaac Sim. The asset can be added to robots, environments, and other scenes in downstream workflows, and is compatible with the sensor authoring APIs in Isaac Sim.
+
+The resulting USD asset will include a Camera prim, a RenderProduct prim, and RenderVar prims. It will define OpenCV fisheye lens distortion, sensor tick rate, supported resolutions and outputs, and a USD variant set for switching tick rate based on the selected resolution.
+
+## Learning Objectives
+
+This tutorial details how to:
+
+- Create a camera, render product, and render var prim.
+- Author the camera, render product, and render var relationships.
+- Apply and configure the OpenCV fisheye lens distortion API schema.
+- Author the sensor tick rate.
+- Store multiple sensor configurations in a variant set.
+- Save the asset, validate its structure, and verify that it is preserved.
+
+## Prerequisites
+
+- Review the [introduction to camera sensors](Sensors.md).
+- Familiarity with the [Script Editor](Development_Tools.md) for running Python APIs inside the GUI.
+
+## Overview
+
+This tutorial is organized as a single workflow with three sequential phases:
+
+1. **Set Up the Camera and Test Environment:** Create the sensor root `Xform`, add the camera, load a test environment, configure the camera’s properties, and apply lens distortion in the GUI.
+2. **Author the Sensor in USD:** Use the Script Editor to create the render product, render var, relationships, sensor tick rate, and variants.
+3. **Validate and Save the Asset:** Save the asset, run the RGB sensor validator, and verify the result in a new scene.
+
+## Set Up the Camera and Test Environment
+
+### Create the Sensor Root `Xform`
+
+Start from a new, empty stage (**File > New**), then author a single root `Xform` (a transform [prim](Glossary.md)) to contain the whole sensor. Grouping the sensor under one `Xform` and making it the stage’s default prim gives the finished asset a clean entry point when it is referenced into other stages.
+
+1. Right-click inside the **Stage** panel (**Window > Stage** if it is not open) and select **Create > Xform**, or click **Create > Xform** from the top Menu Bar. A new `Xform` is added to the stage, by default under the `/World` prim.
+2. Rename the new `Xform` to `CameraSensor`: double-click its name in the **Stage** panel (or right-click it and select **Rename**), then type `CameraSensor`.
+3. Make the `Xform` a top-level prim so it is the asset’s root. If it was created under `/World`, select it, open the **Edit** menu, and click **Unparent**. Confirm that its path in the **Property** panel is now `/CameraSensor` rather than `/World/CameraSensor`.
+4. Right-click the `/CameraSensor` prim and select **Set as Default Prim**.
+
+All of the sensor prims you create in the following steps are placed under this `Xform`.
+
+**Stage tree showing the top-level `/CameraSensor` `Xform` set as the stage’s default prim.**
+
+### Create a Camera
+
+Add a camera as a child of the sensor root `Xform`. This follows the same workflow as [Tutorial 4: Add Camera and Sensors to a Robot](Robot_Setup.md).
+
+1. In the **Stage** panel, select the `/CameraSensor` `Xform` so the new camera is created underneath it.
+2. From the Menu Bar, select **Create > Camera**. A camera appears in the **Stage** panel, and a grey wireframe representing the camera’s view appears in the viewport.
+3. Rename the camera to `CameraRGB`. This will help us distinguish between the camera you are authoring and the one loaded from the warehouse scene.
+
+You will aim the camera once the warehouse scene is loaded in the next step.
+
+### Load the Test Environment
+
+This tutorial uses a warehouse USD as a temporary test environment that provides visible geometry for aiming and verifying the camera. It is not part of the final sensor asset and is removed before saving.
+
+1. Open Content Browser if it’s not already open (**Window > Browsers > Content**).
+2. In the **Stage** panel, select `/World` or the top-level environment prim where you want to load the warehouse.
+3. In the Content Browser, open **Isaac Sim** > **Environments** > **Simple_Warehouse**, then drag `warehouse.usd` into the viewport to add it to the current stage. After it loads, verify that the warehouse is visible in the viewport.
+4. Select the `/CameraSensor` root `Xform` and set its transform to point the camera toward the warehouse. Authoring the pose on the root (not the camera) keeps the camera at the asset’s origin, so downstream scenes can place the whole sensor by transforming just the root. For reference, the example images in this tutorial use the following values on the `/CameraSensor` `Xform`:
+   - **Translate:** X = `0.0`, Y = `-2.72255`, Z = `1.98124`
+   - **Orient:** X = `90.0`, Y = `60.127`, Z = `0.0`
+   - **Scale:** X = `1.0`, Y = `1.0`, Z = `1.0`
+5. Switch the viewport to look through the camera by clicking **Perspective** at the upper-left of the viewport and selecting **Cameras > CameraRGB**. Confirm that the camera sees the scene.
+
+**Note**
+
+The camera icon is hidden by default in the viewport. To see the camera icon, go to the **eye** menu on the top edge of the viewport, and select **Show By Type > Cameras**.
+
+**Warning**
+
+The camera icon setting is saved across sessions, and camera gizmos can block RTX sensor rendering. Turn off **Show By Type > Cameras** before you simulate RTX sensors. See [Camera gizmos can block RTX sensor rendering](Release_Notes.md).
+
+**Looking through `/CameraSensor/CameraRGB` at the warehouse test environment using the example transform values.**
+
+### Configure Camera Properties
+
+Select the camera prim in the Stage tree. In the **Property** panel, configure the camera attributes needed for the sensor. For this tutorial you can use values such as:
+
+- **Focal Length:** `24`. This controls the field of view; smaller values give a wider view.
+- **Horizontal Aperture:** `20.955` and **Vertical Aperture:** `15.2908`. The sensor size and focal length set the field of view.
+- **Clipping Range:** `(0.1, 100000)`. These are the near and far distances the camera renders.
+- **Projection:** `perspective`.
+
+For this simple demonstration, the values do not match a calibrated physical camera, and were selected to produce clear camera output.
+
+**The **Property** panel showing the configured camera lens, aperture, projection, and clipping values.**
+
+**Note**
+
+On `Camera` prims, focal length and aperture are defined in tenths of stage units rather than stage units. For full detail on these optical parameters, see [Camera Sensors](Sensors.md).
+
+### Add Lens Distortion
+
+Omniverse cameras support modeling several physical lens distortion. See [Calibration and Camera Lens Distortion Models](Sensors.md) for more information about supported lens distortion models. In this example, you will apply an OpenCV fisheye lens distortion model.
+
+In the **Stage** window, select the `/CameraSensor/CameraRGB` prim, then in the **Property** panel click **Add > Edit API Schema** and select `OmniLensDistortionOpenCvFisheyeAPI`. See [How To Add Schemata to Cameras](https://docs.omniverse.nvidia.com/materials-and-rendering/latest/cameras.html#omnilensdistortion-schemata) for the detailed UI workflow. If **Edit API Schema** does not appear as an option, open the **Extensions** window (**Window > Extensions**), search for `omni.kit.widget.schema_api` (**Property Window Edit API Schema**), and enable it.
+
+Once the schema is applied, its attributes appear in the **Property** panel under the **Extra Properties** section. Scroll down to that section to find the distortion attributes (`fx`, `fy`, `cx`, `cy`, and `k1`–`k4`) and edit them there.
+
+For demonstration purposes, set the distortion attributes to values slightly offset from their defaults so the fisheye distortion is applied, for example:
+
+- `fx`: `905` and `fy`: `805`. These are the focal lengths in pixels.
+- `cx`: `1030` and `cy`: `515`. This is the principal point in pixels.
+- `k1`: `0.00247` (leave `k2`–`k4` at their default `0`). These are the radial distortion coefficients.
+
+For calibrated sensors, use the values from the camera calibration process. Confirm that the distortion appears in the viewport or rendered camera output.
+
+**Camera output after applying the OpenCV fisheye lens distortion.**
+
+## Complete the Sensor Authoring
+
+Three prim types work together to define the sensor and its output, each with a distinct role:
+
+- `Camera` prim: Configures the physical camera being modeled, including its intrinsics (focal length, aperture, and lens distortion), extrinsics (pose in the scene), and tick rate.
+- `RenderProduct` prim: Controls how the RTX renderer renders that camera, including the output resolution, and references the `Camera` it draws from.
+- `RenderVar` prim: Specifies which outputs the RTX renderer produces for the sensor, such as color, depth, or surface normals.
+
+You already created the `/CameraSensor` root `Xform` and the `CameraRGB` `Camera` prim in the GUI, so the snippets below build on the current stage rather than recreating them.
+
+All code examples come from the complete, runnable file `camera_sensor_usd_tutorial.py`. The full script is provided here as a reference: it contains the complete authoring workflow described in this tutorial and can be pasted into the Script Editor and run in one shot.
+
+**camera_sensor_usd_tutorial.py**
+
+```python
+# <start-apply-sensor-api-snippet>
+import isaacsim.core.experimental.utils.prim as prim_utils
+import isaacsim.core.experimental.utils.stage as stage_utils
+from isaacsim.core.experimental.objects import Camera
+from pxr import Gf, UsdRender
+
+# Reuse the GUI-authored root, or create it when running the complete script on an empty stage.
+sensor_root_path = "/CameraSensor"
+root_prim = stage_utils.define_prim(sensor_root_path, type_name="Xform")
+stage_utils.get_current_stage(backend="usd").SetDefaultPrim(root_prim)
+camera_path = sensor_root_path + "/CameraRGB"
+# Preserve the GUI-authored transform when wrapping the camera.
+camera = Camera(camera_path, reset_xform_op_properties=False)
+camera_prim = camera.prims[0]
+# Variants set the tick rate later; the default is 0 Hz (every frame).
+# `OmniSensorAPI` has no typed schema for `prim_utils.ensure_api`.
+if not prim_utils.has_api(camera_prim, "OmniSensorAPI"):
+    camera_prim.ApplyAPI("OmniSensorAPI")
+# <end-apply-sensor-api-snippet>
+
+# <start-create-render-product-snippet>
+# Variants set the resolution later.
+render_product_path = sensor_root_path + "/RenderProduct"
+render_product_prim = stage_utils.define_prim(render_product_path, type_name="RenderProduct")
+# Render product relationships have no experimental wrapper.
+render_product = UsdRender.Product(render_product_prim)
+render_product.CreateCameraRel().SetTargets([camera_path])
+# <end-create-render-product-snippet>
+
+# <start-add-render-var-snippet>
+# `sourceName` selects the output type.
+render_var_path = render_product_path + "/RenderVar"
+render_var_prim = stage_utils.define_prim(render_var_path, type_name="RenderVar")
+source_name_attr = prim_utils.create_prim_attribute(render_var_prim, name="sourceName", type_name="string")
+source_name_attr.Set("LdrColor")
+# Render product relationships have no experimental wrapper.
+render_product.CreateOrderedVarsRel().AddTarget(render_var_path)
+# <end-add-render-var-snippet>
+
+# <start-author-variants-snippet>
+resolution_attr = prim_utils.create_prim_attribute(render_product_prim, name="resolution", type_name="int2")
+tick_rate_attr = prim_utils.create_prim_attribute(camera_prim, name="omni:sensor:tickRate", type_name="float")
+# Put variants on the root so they can configure both descendants.
+# Experimental APIs cannot create variants or enter edit contexts.
+variant_set = root_prim.GetVariantSets().AddVariantSet("SensorConfig")
+configs = {
+    "HighResolution_60Hz": (Gf.Vec2i(1920, 1080), 60.0),
+    "HighSpeed_120Hz": (Gf.Vec2i(1280, 720), 120.0),
+}
+for variant_name, (resolution, tick_rate) in configs.items():
+    variant_set.AddVariant(variant_name)
+    prim_utils.set_prim_variants(root_prim, variants=[("SensorConfig", variant_name)])
+    # Author values in the selected variant.
+    with variant_set.GetVariantEditContext():
+        resolution_attr.Set(resolution)
+        tick_rate_attr.Set(tick_rate)
+# Select the default variant.
+prim_utils.set_prim_variants(root_prim, variants=[("SensorConfig", "HighResolution_60Hz")])
+# <end-author-variants-snippet>
+
+# <start-visualize-snippet>
+import omni.kit.viewport.utility
+
+viewport = omni.kit.viewport.utility.get_active_viewport()
+if viewport is None:
+    raise RuntimeError("No active viewport is available")
+
+viewport_render_product_path = viewport.render_product_path
+viewport.render_product_path = render_product_path
+# <end-visualize-snippet>
+
+# <start-restore-viewport-snippet>
+viewport.render_product_path = viewport_render_product_path
+# <end-restore-viewport-snippet>
+```
+
+Open the Script Editor from the top Menu Bar by clicking **Window > Script Editor**, then paste each snippet and click **Run**.
+
+### Apply the Sensor API
+
+Apply the `OmniSensorAPI` schema to the camera so it behaves as a sensor with a **tick rate**, the rate in Hz at which the renderer renders it. This snippet only applies the schema; the variant set in the next step authors the tick rate values. On its own, the tick rate stays at the schema default of 0, the autotrigger mode that renders every frame. For more detail, see [Multi-Tick Rendering](Sensors.md).
+
+```python
+import isaacsim.core.experimental.utils.prim as prim_utils
+import isaacsim.core.experimental.utils.stage as stage_utils
+from isaacsim.core.experimental.objects import Camera
+from pxr import Gf, UsdRender
+
+# Reuse the GUI-authored root, or create it when running the complete script on an empty stage.
+sensor_root_path = "/CameraSensor"
+root_prim = stage_utils.define_prim(sensor_root_path, type_name="Xform")
+stage_utils.get_current_stage(backend="usd").SetDefaultPrim(root_prim)
+camera_path = sensor_root_path + "/CameraRGB"
+# Preserve the GUI-authored transform when wrapping the camera.
+camera = Camera(camera_path, reset_xform_op_properties=False)
+camera_prim = camera.prims[0]
+# Variants set the tick rate later; the default is 0 Hz (every frame).
+# `OmniSensorAPI` has no typed schema for `prim_utils.ensure_api`.
+if not prim_utils.has_api(camera_prim, "OmniSensorAPI"):
+    camera_prim.ApplyAPI("OmniSensorAPI")
+```
+
+Confirm that the `OmniSensorAPI` schema is applied to the camera prim.
+
+**The **Property** panel showing `OmniSensorAPI` applied with the `omni:sensor:tickRate` attribute available.**
+
+### Create a Render Product Prim
+
+Create a render product prim and connect it to the existing camera through the `camera` relationship. The render product defines the rendered output associated with the camera. Its resolution is authored later by the variant set, so it is not set here.
+
+```python
+# Variants set the resolution later.
+render_product_path = sensor_root_path + "/RenderProduct"
+render_product_prim = stage_utils.define_prim(render_product_path, type_name="RenderProduct")
+# Render product relationships have no experimental wrapper.
+render_product = UsdRender.Product(render_product_prim)
+render_product.CreateCameraRel().SetTargets([camera_path])
+```
+
+After running the script, confirm that the render product prim appears in the Stage tree at `/CameraSensor/RenderProduct` and that its `camera` relationship targets `/CameraSensor/CameraRGB`.
+
+### Create a Render Var Prim and Connect It
+
+Create a render var prim and connect it to the render product. The render var defines the type of output produced by the render product, such as color, depth, or normals.
+
+In this example, the render var is created as a child of the render product and connected through the render product’s `orderedVars` relationship.
+
+```python
+# `sourceName` selects the output type.
+render_var_path = render_product_path + "/RenderVar"
+render_var_prim = stage_utils.define_prim(render_var_path, type_name="RenderVar")
+source_name_attr = prim_utils.create_prim_attribute(render_var_prim, name="sourceName", type_name="string")
+source_name_attr.Set("LdrColor")
+# Render product relationships have no experimental wrapper.
+render_product.CreateOrderedVarsRel().AddTarget(render_var_path)
+```
+
+After running the script, select the render product prim and verify that it references the camera and the render var.
+
+**The **Property** panel for `/CameraSensor/RenderProduct` showing the `camera` relationship targeting `/CameraSensor/CameraRGB` and the `orderedVars` relationship targeting `/CameraSensor/RenderProduct/RenderVar`.**
+
+**Note**
+
+The resolution is stored on the render product’s `resolution` attribute as an integer pair of width and height. It is authored by the variant set below (1920 x 1080 or 1280 x 720); until then the render product uses USD’s default resolution.
+
+### Point the Viewport to the Authored Render Product
+
+Before adding the optional variant set, redirect the viewport to `/CameraSensor/RenderProduct` so you can see the sensor output as you configure it.
+
+First, enable the viewport’s resolution overlay:
+
+1. Click the **Eye** symbol (Show Settings) in the viewport toolbar.
+2. Select **Heads Up Display > Resolution**.
+
+The overlay shows the current viewport resolution (typically 1280×720). This reflects the native resolution Isaac Sim uses for interactive performance, not the resolution authored on `/CameraSensor/RenderProduct`.
+
+To understand why they differ, open the **Layer** window (**Window > Layers**). Under **Root Layer**, expand the `/Render/OmniverseKit/HydraTextures` scope and locate the `omni_kit_widget_viewport` prim. This is a hidden, autogenerated `RenderProduct` that the viewport uses internally. When you select a camera from the viewport’s **Cameras** menu, Isaac Sim redirects this hidden render product to that camera and renders at 1280×720 for performance. You can modify this prim, but because it is autogenerated it cannot be shipped as part of a sensor USD asset.
+
+To visualize the actual output of `/CameraSensor/RenderProduct`, run the following snippet in the **Script Editor** to redirect the active viewport to use the render product you just created:
+
+```python
+import omni.kit.viewport.utility
+
+viewport = omni.kit.viewport.utility.get_active_viewport()
+if viewport is None:
+    raise RuntimeError("No active viewport is available")
+
+viewport_render_product_path = viewport.render_product_path
+viewport.render_product_path = render_product_path
+```
+
+After running the snippet, the **Resolution** overlay in the viewport will change from the native 1280×720 to match whatever resolution is authored on `/CameraSensor/RenderProduct`. The viewport is now rendering through the authored render product rather than the hidden autogenerated one.
+
+**Note**
+
+When you redirect the viewport to `/CameraSensor/RenderProduct` using the snippet above, the **Resolution** overlay may show an unexpected value. This is a known Kit behavior when switching the active render product at runtime and will be addressed in a future update. The authored render product and its relationships are correct; this only affects the viewport display while using this tutorial’s visualization snippet.
+
+The snippet saves the viewport’s original render product path in `viewport_render_product_path`. Before you delete the warehouse or switch stages, run the following snippet to restore the viewport to its original render product:
+
+```python
+viewport.render_product_path = viewport_render_product_path
+```
+
+### Add a Sensor Configuration Variant Set (Optional)
+
+Variants can be used to store multiple sensor configurations in a single USD asset. The following snippet creates a `SensorConfig` variant set on the sensor root `Xform` with two variants that switch between a high-resolution mode (`HighResolution_60Hz`, 1920 x 1080 at 60 Hz) and a high-speed mode (`HighSpeed_120Hz`, 1280 x 720 at 120 Hz). Each variant authors both the render product resolution and the camera tick rate, so switching the variant reconfigures the whole sensor at once.
+
+For background on variant sets, see the [OpenUSD Variant Set documentation](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/terms/variant-set.html). This `SensorConfig` setup is one example of a useful variant set. Developers can vary any attributes on the `Camera` prim and `RenderProduct` prim to match their product specifications.
+
+The variant set is authored on the root `Xform`, not the camera, because a variant can only author opinions on the prim it lives on and that prim’s descendants. Both the camera and the render product are descendants of the root. The earlier steps left the resolution and tick rate unset, so these per-variant opinions are the only ones and take effect directly.
+
+```python
+resolution_attr = prim_utils.create_prim_attribute(render_product_prim, name="resolution", type_name="int2")
+tick_rate_attr = prim_utils.create_prim_attribute(camera_prim, name="omni:sensor:tickRate", type_name="float")
+# Put variants on the root so they can configure both descendants.
+# Experimental APIs cannot create variants or enter edit contexts.
+variant_set = root_prim.GetVariantSets().AddVariantSet("SensorConfig")
+configs = {
+    "HighResolution_60Hz": (Gf.Vec2i(1920, 1080), 60.0),
+    "HighSpeed_120Hz": (Gf.Vec2i(1280, 720), 120.0),
+}
+for variant_name, (resolution, tick_rate) in configs.items():
+    variant_set.AddVariant(variant_name)
+    prim_utils.set_prim_variants(root_prim, variants=[("SensorConfig", variant_name)])
+    # Author values in the selected variant.
+    with variant_set.GetVariantEditContext():
+        resolution_attr.Set(resolution)
+        tick_rate_attr.Set(tick_rate)
+# Select the default variant.
+prim_utils.set_prim_variants(root_prim, variants=[("SensorConfig", "HighResolution_60Hz")])
+```
+
+To switch between variants after running the script:
+
+1. Select `/CameraSensor` in the Stage tree.
+2. In the **Property** panel, scroll to the top of the panel. Variant sets appear as dropdowns above the prim attributes, in a section labeled **Variants**.
+3. Use the **SensorConfig** dropdown to switch between `HighResolution_60Hz` and `HighSpeed_120Hz`.
+4. Verify that selecting `HighResolution_60Hz` sets the resolution to 1920 x 1080 and the tick rate to 60, and that selecting `HighSpeed_120Hz` sets the resolution to 1280 x 720 and the tick rate to 120.
+
+**The **Property** panel showing the **SensorConfig** variant set with `HighResolution_60Hz` selected.**
+
+## Validate and Save the Asset
+
+### Save the USD
+
+Before saving, remove the warehouse so the asset contains only the sensor. In the Stage tree, select the warehouse root prim (the prim that was added when you loaded `warehouse.usd`) and delete it. Because `/CameraSensor` is the stage’s default prim, the remaining sensor hierarchy stays intact and becomes the asset’s entry point.
+
+Also zero out any transforms on the `/CameraSensor` root `Xform` and the `CameraRGB` prim beneath it. The pose you set on the root to aim the sensor at the test environment was only for verification; resetting translation and rotation to `0` and scale to `1` in the **Property** panel gives the saved asset a clean origin that downstream scenes can position themselves.
+
+Then save the stage as a USD file. From the top Menu Bar, click **File > Save As**, then choose a file name and location, for example `/path/to/camera_sensor.usd`.
+
+### Validate the Saved USD
+
+Use the Asset Validator window to validate the saved file with `RGBSensorUsdRule`:
+
+1. From the Menu Bar, select **Window > Asset Validator**.
+2. In the Asset Validator window, select **Prims**, then use the dropdown to its right to select `/CameraSensor`.
+3. Click **Disable All**, search for `RGBSensorUsdRule`, and enable that rule.
+4. Click **Analyze** and confirm that the Results panel reports no issues.
+
+**Note**
+
+If **Asset Validator** is not available in the **Window** menu, open **Window > Extensions**, search for `omni.asset_validator.ui`, and enable it.
+
+`RGBSensorUsdRule` checks the default `Xform`, Camera and RenderProduct counts, `OmniSensorAPI` and tick rate, positive resolution, camera target, and the `LdrColor` RenderVar connection. It does not validate camera optics or lens-distortion calibration; verify those settings in the Property panel and rendered output.
+
+### Reference the Asset into a New Scene
+
+To confirm the saved asset is reusable, bring it into a fresh scene the way a downstream workflow would, then check that it reproduces the camera output you verified earlier.
+
+1. Create a new stage (**File > New**). Add the warehouse test environment again: in the Content Browser, open **Isaac Sim** > **Environments** > **Simple_Warehouse** and drag `warehouse.usd` into the viewport.
+2. Drag the saved `camera_sensor.usd` into the viewport (or right-click it and choose **Add as Reference**) to reference the sensor asset into the stage.
+3. In the Stage tree, expand the referenced sensor prim and confirm it contains only the `CameraRGB`, `RenderProduct`, and `RenderVar` prims, with no warehouse geometry.
+4. Select the referenced sensor root `Xform` and set its transform to the same example values you used earlier. This re-applies the pose you zeroed out before saving, so the camera points at the warehouse again.
+5. Switch the viewport to look through the camera (**Perspective > Cameras > CameraRGB**) and confirm the view matches what you saw before saving, including the fisheye distortion if you configured it.
+
+## Troubleshooting
+
+**Render product does not use the camera.** Verify that the render product’s `camera` relationship points to `/CameraSensor/CameraRGB` and that the camera prim exists.
+
+**Render var output is missing.** Verify that the render product’s `orderedVars` relationship targets the render var prim, and that the selected render var `sourceName` is supported by the current renderer and Isaac Sim version.
+
+**Lens distortion is not visible.** Verify that the `OmniLensDistortionOpenCvFisheyeAPI` schema was applied to the camera, that the distortion attributes were authored, that the `omni:lensdistortion:model` attribute is set to `opencvFisheye`, and that the distortion values are large enough to produce a visible effect.
+
+**Variants do not update values.** Verify that the variant set was authored on the `/CameraSensor` root `Xform`, since a variant can only affect the prim it is defined on and that prim’s descendants. Confirm that the resolution and tick-rate values were authored inside the variant edit context, the intended variant is selected, and the stage was saved after the variants were created. Also verify that there are no direct opinions on those attributes overriding the variant values, since direct opinions are stronger than variant opinions.
+
+**Saved asset still contains the warehouse.** Delete the warehouse root prim before saving, and confirm that `/CameraSensor` is set as the stage’s default prim so the referenced asset contains only the sensor.
+
+## Summary
+
+In this tutorial, you authored a reusable camera sensor USD asset that includes a camera, a render product, a render var, the render relationships, and OpenCV fisheye lens distortion settings. If you completed the optional steps, the asset also includes the sensor tick rate and a variant set for switching between sensor configurations. You can now use this USD asset in other Isaac Sim workflows or as a starting point for building more advanced camera sensor assets.
+
+### Next Steps
+
+- Learn more about camera modeling in [Camera Sensors](Sensors.md).
+- Browse the ready-made [camera and depth sensor assets](Isaac_Sim_Assets.md) that ship with Isaac Sim.
+
+[Back to Gallery View](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/learn/gallery_view.html)
+
+---
+
+<!-- page: sensors/isaacsim_sensors_rtx | RTX Sensors -->
+
 # RTX Sensors
 
-RTX sensors in Isaac Sim use the Omniverse RTX Renderer’s RTX Sensor SDK to sense the environment, enabling interaction with materials in visual and non-visual spectra.
-This means an RTX-based Lidar can model returns from light interaction with transparent or reflective surfaces, and an RTX-based Radar can model returns accounting for
-material emissivity and reflectivity in the radio spectrum.
+Tool Reference
 
-Isaac Sim organizes utilities supporting RTX sensors into the `isaacsim.sensors.rtx` extension.
+RTX sensors in Isaac Sim use the Omniverse RTX Renderer’s RTX Sensor SDK to sense the environment, enabling interaction with materials in visual and non-visual spectra. This means an RTX-based Lidar can model returns from light interaction with transparent or reflective surfaces, and an RTX-based Radar can model returns accounting for material emissivity and reflectivity in the radio spectrum.
+
+Isaac Sim organizes utilities supporting RTX sensors into the `isaacsim.sensors.experimental.rtx` extension.
+
+Deprecated since version 6.0: The `isaacsim.sensors.rtx` extension is deprecated. Use `isaacsim.sensors.experimental.rtx` instead. The new extension provides equivalent sensor classes (`Lidar`/`LidarSensor`, `Radar`/`RadarSensor`, plus the new `Acoustic`/`AcousticSensor`) with a uniform authoring/runtime split. See [RTX Sensors](Release_Notes.md).
 
 ## Getting Started
 
-To quickly get started with RTX sensors:
+To get started with RTX sensors:
 
 1. **Add a sensor to your scene**: Use **Create** > **Isaac** > **Sensors** > **RTX Lidar** or **RTX Radar** from the menu, or use the Python APIs described in the sensor-specific pages below.
 2. **Collect data**: Attach [annotators](Sensors.md) to the sensor to extract point cloud data, scan buffers, or raw `GenericModelOutput` data.
@@ -648,27 +1068,63 @@ To quickly get started with RTX sensors:
 
 ## Sensor Types
 
-- RTX Lidar Sensor
-- RTX Radar Sensor
+- [RTX Lidar Sensor](Sensors.md)
+- [RTX Radar Sensor](Sensors.md)
+- [RTX Acoustic Sensor](Sensors.md)
 
 ## Data Collection and Materials
 
-- RTX Sensor Annotators
-- RTX Sensor Non-Visual Materials
+- [RTX Sensor Annotators](Sensors.md)
+- [RTX Sensor Non-Visual Materials](Sensors.md)
 
 ## Advanced Topics
 
-- Creating Custom RTX Sensor Profiles
+- [Multi-Tick Rendering](Sensors.md)
+- [Creating Custom RTX Sensor Profiles](Sensors.md)
 
 ## Extension Architecture
 
-RTX sensors are built using the `omni.sensors` extension suite. To understand more about how RTX sensors are modeled,
-and how to build your own, review the following documentation:
+RTX sensors are built using the `omni.sensors` extension suite. To understand more about how RTX sensors are modeled, and how to build your own, review the following documentation:
 
-* [Omniverse Common Extension](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.common/2.7.0-coreapi/common_extension.html)
-* [Omniverse Lidar Extension](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.lidar/2.7.0-coreapi/lidar_extension.html)
-* [Omniverse Radar Extension](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.radar/2.8.0-coreapi/radar_extension.html)
-* [Omniverse Materials Extension](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.materials/1.6.0-coreapi/materials_extension.html)
+- [Omniverse Common Extension](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.common/latest/common_extension.html)
+- [Omniverse Lidar Extension](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.lidar/latest/lidar_extension.html)
+- [Omniverse Radar Extension](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.radar/latest/radar_extension.html)
+- [Omniverse Acoustic Extension](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.acoustic/3.0.0/acoustic_extension.html)
+- [Omniverse Materials Extension](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.materials/latest/materials_extension.html)
+
+## Sensor Processing Graphs (SPG)
+
+A **Sensor Processing Graph** (SPG) runs custom GPU code as post-processing passes over a sensor’s render outputs (AOVs). This feature enables users to model sensor effects not currently supported by RTX Sensor, to create custom output AOVs, and to fuse multiple AOVs together. A graph is a set of shader nodes; each node is a `UsdShade.Shader` prim that references a CUDA source (`.cu`) file and an entry-point function (`subIdentifier`) shared by the `extern "C"` kernel and a co-located Lua launch script (`<kernel>.cu.lua`). Kernel compilation, launch configuration, and semantic validation are owned by the `omni.rtx.spg` extension.
+
+**See also**
+
+[omni.rtx.spg documentation](https://docs.omniverse.nvidia.com/kit/docs/omni.rtx.spg/0.2.0/Overview.html) for the graph runtime, kernel and Lua authoring conventions, and semantic details.
+
+The `isaacsim.sensors.experimental.rtx` extension provides authoring helpers to assemble the SPG USD prim structure from kernels you have written offline:
+
+- `SPGNode` describes a single shader node (CUDA kernel path, `sub_identifier`, opaque `inputs`/`outputs`, and typed `params`). Construction validates only that the `.cu` file and its co-located `.cu.lua` launch script exist.
+- `author_spg()` (inherited from the authoring base class) authors one shader prim per node onto a render product tied to the sensor, wires the requested connections using an `omni.graph`-style declarative `(source, destination)` list, and ensures the referenced `RenderVar` AOVs exist (creating a missing source AOV with a warning). Its `resolution` argument is `(width, height)` — note this is the opposite order of `CameraSensor.resolution`, which is `(height, width)`. It can optionally copy the kernel sources into a directory (`copy_to`) to help assemble a self-contained sensor asset. `author_spg` authors USD only and performs no CUDA/Lua/SPG semantic validation; the graph is compiled and executed by the `omni.rtx.spg` runtime (pulled in transitively) at render time.
+
+Custom output AOVs authored this way can be read back as arrays — without a viewport — using a Replicator annotator created from the AOV (`omni.replicator.core.AnnotatorRegistry.register_annotator_from_aov` with `is_gpu_enabled=True`), or written to disk with a Replicator `Writer`.
+
+### Standalone examples
+
+Two runnable end-to-end walkthroughs live under `standalone_examples/api/isaacsim.sensors.experimental.rtx/`:
+
+- `spg_grayscale.py` — authors a single-shader SPG that converts the `LdrColor` AOV to grayscale, then writes the `LdrGrayscale` output AOV to disk via a Replicator `Writer`.
+- `spg_grayscale_invert.py` — chains two shaders (grayscale, then invert with a typed `strength` parameter) and writes the final `LdrInverted` AOV.
+
+Run either with the Isaac Sim Python environment, for example:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/spg_grayscale.py
+```
+
+Each example renders the bundled Cornell box scene and writes its output AOV to `_example_output_isaacsim.sensors.experimental.rtx/`. The expected results are shown below.
+
+**`spg_grayscale.py` — the `LdrGrayscale` output AOV (`LdrColor` converted to grayscale).**
+
+**`spg_grayscale_invert.py` — the `LdrInverted` output AOV (grayscale, then inverted).**
 
 ## Important Settings
 
@@ -676,9 +1132,12 @@ The following settings affect RTX sensor behavior and performance:
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `--/app/sensors/nv/lidar/outputBufferOnGPU` | `true` | Output Lidar data on GPU. Must be `true` for annotators to work correctly. |
-| `--/app/sensors/nv/radar/outputBufferOnGPU` | `true` | Output Radar data on GPU. Must be `true` for annotators to work correctly. |
+| `--/app/sensors/nv/lidar/outputBufferOnGPU` | `false` | Keep Lidar return buffer on GPU for post-processing. Must be `false` for annotators to work correctly. |
+| `--/app/sensors/nv/radar/outputBufferOnGPU` | `false` | Keep Radar return buffer on GPU for post-processing. Must be `false` for annotators to work correctly. |
 | `--/app/sensors/nv/lidar/publishNormals` | `false` | Enable hit normal output. Increases VRAM usage. |
+| `--/rtx/materialDb/nonVisualMaterialCSV/enabled` | `false` | Enable non-visual materials using USD attributes. |
+| `--/rtx/materialDb/nonVisualMaterialSemantics/prefix` | `omni:simready:nonvisual` | Specify the non-visual material USD attribute prefix. |
+| `--/rtx/rtxsensor/useHydraTimeAlways` | `true` | Use Hydra time (`omni.timeline`) in RTX sensor models. Applies only if multi-tick rendering is disabled. |
 | `--/rtx-transient/stableIds/enabled` | `false` | Enable stable 128-bit object IDs for semantic segmentation. |
 | `--/renderer/raytracingMotion/enabled` | `false` | Enable Motion BVH for motion compensation and Doppler effects. |
 
@@ -688,16 +1147,14 @@ RTX sensors use Motion BVH to improve accuracy when modeling motion-related sens
 
 By default, Motion BVH is disabled in Isaac Sim to improve performance. The following RTX Sensor features are affected by Motion BVH:
 
-* RTX Lidar
-
-  + Motion BVH must be enabled for RTX Lidar motion compensation to work correctly.
-* RTX Radar
-
-  + Motion BVH must be enabled for the Doppler effect, and therefore RTX Radar entirely, to be modeled correctly.
+- RTX Lidar
+  - Motion BVH must be enabled for RTX Lidar motion compensation to work correctly.
+- RTX Radar
+  - Motion BVH must be enabled for the Doppler effect, and therefore RTX Radar entirely, to be modeled correctly.
 
 ### How to Enable Motion BVH
 
-Note
+**Note**
 
 Enabling Motion BVH can significantly increase rendering time by increasing VRAM usage for all sensors and must be left disabled when not needed.
 
@@ -705,184 +1162,258 @@ There are two ways to enable Motion BVH:
 
 1. In standalone Python workflows, you can enable Motion BVH by specifying `enable_motion_bvh` as `True` in the `SimulationApp` constructor:
 
-> ```python
-> from isaacsim import SimulationApp
->
-> simulation_app = SimulationApp({"enable_motion_bvh": True})
->
-> simulation_app.close()
-> ```
+```python
+from isaacsim import SimulationApp
+
+simulation_app = SimulationApp({"enable_motion_bvh": True})
+
+simulation_app.close()
+```
 
 2. In all workflows, you can enable Motion BVH by specifying the following settings on the command line:
 
-> ```python
-> --/renderer/raytracingMotion/enabled=true \
-> --/renderer/raytracingMotion/enableHydraEngineMasking=true \
-> --/renderer/raytracingMotion/enabledForHydraEngines='0,1,2,3,4'
-> ```
+```bash
+--/renderer/raytracingMotion/enabled=true \
+--/renderer/raytracingMotion/enableHydraEngineMasking=true \
+--/renderer/raytracingMotion/enabledForHydraEngines='0,1,2,3,4'
+```
+
+## Auxiliary Output Level and the GenericModelOutput RenderVar
+
+RTX Lidar, Radar, and Acoustic sensors emit a `GenericModelOutput` (GMO) AOV. The amount of auxiliary data carried in each GMO frame is controlled by the `_replicator:rendervar:GenericModelOutput:channels` attribute on the sensor prim.
+
+### Setting the channels attribute in the UI
+
+To set `_replicator:rendervar:GenericModelOutput:channels` on an OmniRadar prim from the Isaac Sim UI:
+
+1. Select the prim in the **Stage** window.
+2. Open the **Property** tab.
+3. Expand the **Array Properties** widget.
+4. Click **Edit** on the `_replicator:rendervar:GenericModelOutput:channels` row.
+5. Set the first field in the dialog to `BASIC`.
+6. Close the dialog to save the change.
+
+### How the attribute flows to the RenderVar
+
+When `omni.replicator.core` adds a `GenericModelOutput` RenderVar to a render product that is attached to an RTX sensor prim, it reads `_replicator:rendervar:GenericModelOutput:channels` from the sensor prim and copies the value onto the RenderVar’s `channels` attribute. The RTX Sensor SDK then uses that value to decide which auxiliary fields to populate.
+
+The `aux_output_level` constructor parameter on `isaacsim.sensors.experimental.rtx.Lidar`, `isaacsim.sensors.experimental.rtx.Radar`, and `isaacsim.sensors.experimental.rtx.Acoustic` is a convenience that authors `_replicator:rendervar:GenericModelOutput:channels = [level]` on the sensor prim. The two paths are interchangeable; reading existing USD scenes is easier if you recognize the underlying attribute.
+
+Valid values are modality-specific:
+
+| Modality | Valid values |
+| --- | --- |
+| Lidar | `NONE` (default), `BASIC`, `EXTRA`, `FULL` |
+| Radar | `NONE` (default), `BASIC` |
+| Acoustic | `NONE` (default), `BASIC` |
+
+See [RTX Sensor Annotators](Sensors.md) for the per-level field listing.
+
+### Migration from previous releases
+
+Earlier releases used per-modality USD attributes for the same purpose. These attributes have been removed from the schemas:
+
+| Old attribute (removed) | Replacement |
+| --- | --- |
+| `omni:sensor:Core:auxOutputType` (Lidar) | `_replicator:rendervar:GenericModelOutput:channels` on the `OmniLidar` prim, or `Lidar(..., aux_output_level='FULL')`. |
+| `omni:sensor:WpmDmat:auxOutputType` (Radar) | `_replicator:rendervar:GenericModelOutput:channels` on the `OmniRadar` prim, or `Radar(..., aux_output_level='BASIC')`. |
+
+USD assets shipped with Isaac Sim 6.0 have already been updated. Custom USD scenes carrying the old attributes need to be migrated; the old attributes are silently ignored by the new schemas.
+
+**Note**
+
+`RtxCamera` removes `_replicator:rendervar:GenericModelOutput:channels` from the Camera prim during construction because cameras do not produce a GMO AOV. Camera prims therefore do not participate in the propagation behavior described in [Known issue: last-attach-wins propagation of GMO channels](Sensors.md).
 
 ## Troubleshooting and Known Issues
 
 ### Common Issues
 
-**Annotators return empty data**
-:   Ensure the simulation timeline is playing. RTX Sensor Annotators rely on the timeline to collect data.
-    Also verify that `--/app/sensors/nv/lidar/outputBufferOnGPU` or `--/app/sensors/nv/radar/outputBufferOnGPU` is set to `true`.
+****Annotators return empty data****
 
-**Point cloud appears to “drag” behind moving objects**
-:   If the Lidar rotation rate is slower than the frame rate, accumulated scan data may contain returns from multiple frames.
-    This is expected behavior for rotating Lidars. Consider using per-frame output instead of accumulated scans.
+Ensure the simulation timeline is playing. RTX Sensor Annotators rely on the timeline to collect data. Also verify that `--/app/sensors/nv/lidar/outputBufferOnGPU` or `--/app/sensors/nv/radar/outputBufferOnGPU` is left at its default value of `false` — annotators read return data from host buffers, so forcing the GPU-resident path will leave the annotator outputs empty.
 
-**Radar simulation does not show Doppler effects**
-:   Motion BVH must be enabled for Doppler effects to be modeled correctly. See [How to Enable Motion BVH](#isaac-sim-sensors-rtx-how-to-enable-motion-bvh).
+****Point cloud appears to “drag” behind moving objects****
 
-**Timestamps are discontinuous after pause/resume**
-:   The `GenericModelOutput` AOV timestamp is independent of the animation timeline and continues to increase even when paused.
-    This is expected behavior.
+If the Lidar rotation rate is slower than the frame rate, accumulated scan data may contain returns from multiple frames. This is expected behavior for rotating Lidars. Consider using per-frame output instead of accumulated scans.
+
+****Lidar scans are incomplete****
+
+Ensure `omni:sensor:Core:accumulateOutputs` is set to `true` on the `OmniLidar` prim. `omni:sensor:tickRate` must equal `omni:sensor:Core:scanRateBaseHz` on the `OmniLidar` prim. See [OmniLidar Tick Rate Must Equal scanRateBaseHz](Sensors.md).
+
+****Camera gizmos can block RTX sensor rendering****
+
+RTX sensors may be blocked by camera gizmos (**Show By Type > Cameras** in the viewport **eye** menu). See [Camera gizmos can block RTX sensor rendering](Release_Notes.md).
+
+****Radar simulation does not show Doppler effects****
+
+Motion BVH must be enabled for Doppler effects to be modeled correctly. See [How to Enable Motion BVH](Sensors.md).
+
+****Timestamps are discontinuous after pause/resume****
+
+This should not occur if multi-tick rendering is enabled. If multi-tick rendering is disabled, the `GenericModelOutput` AOV timestamp is independent of the animation timeline and continues to increase even when paused.
+
+### Known issue: last-attach-wins propagation of GMO channels
+
+**Warning**
+
+The `_replicator:rendervar:GenericModelOutput:channels` attribute is currently **effectively global per render-product-attach event**. When two RTX sensors on the same stage author different values, only the **last** sensor to have a render product attached “wins” - every subsequent `GenericModelOutput` RenderVar uses that sensor’s channels value, regardless of which sensor prim it was created from.
+
+Concrete example. Suppose you have one `Lidar` with `aux_output_level="FULL"` and one `Radar` with `aux_output_level="BASIC"` on the same stage:
+
+- If the **Radar** render product is created second, every GMO consumer (Lidar and Radar) sees `BASIC` channels. The Lidar silently loses its `FULL`-level fields.
+- If the **Lidar** render product is created second, the Radar GMO RenderVar inherits `FULL`. The Radar pipeline does not recognize `FULL` and produces **no auxiliary data at all** for that Radar (no `rv_ms`, no intensity, etc.).
+
+Recommended workarounds:
+
+- Keep all RTX sensors on a stage at the same `aux_output_level`.
+- Order render-product attachment so the sensor whose channels value you want to use is attached last.
+- Split sensors with conflicting auxiliary-output requirements across separate stages or `SimulationApp` instances.
+
+This issue is tracked separately and will be addressed in a future release. Cameras are unaffected. See [Auxiliary Output Level and the GenericModelOutput RenderVar](Sensors.md) for how the attribute is authored and how it flows to the RenderVar.
+
+### Known issue: RTX Lidar echoId is always zero
+
+In Isaac Sim 6.0 and 6.1, the RTX Lidar `echoId` field is always `0`, even for multi-echo Lidar profiles that report more than one return per emitted ray. This affects the `echoId` field of the `GenericModelOutput` buffer and every consumer that forwards it, including the `echoId` output of `IsaacExtractRTXSensorPointCloud` and the `echo` field of ROS 2 point cloud messages. There is no workaround, so avoid grouping or filtering returns by `echoId` until this is fixed. A fix is planned for a later release.
 
 ### Performance Considerations
 
-* **VRAM Usage**: Each RTX sensor requires GPU memory. Multiple sensors or high-resolution configurations increase VRAM usage.
-* **Motion BVH**: Enabling Motion BVH significantly increases VRAM usage and rendering time.
-* **Normal Output**: Enabling `--/app/sensors/nv/lidar/publishNormals=true` increases VRAM usage.
-* **Stable IDs**: Enabling `--/rtx-transient/stableIds/enabled=true` has minimal performance impact but requires additional processing for object ID resolution.
+- **VRAM Usage**: Each RTX sensor requires GPU memory. Multiple sensors or high-resolution configurations increase VRAM usage.
+- **Motion BVH**: Enabling Motion BVH significantly increases VRAM usage and rendering time.
+- **Normal Output**: Enabling `--/app/sensors/nv/lidar/publishNormals=true` increases VRAM usage.
+- **Stable IDs**: Enabling `--/rtx-transient/stableIds/enabled=true` has minimal performance impact but requires additional processing for object ID resolution.
 
 ### Hardware Requirements
 
 RTX sensors require an NVIDIA RTX GPU with ray tracing support. Performance scales with GPU capabilities, particularly:
 
-* VRAM capacity (affects number of sensors and resolution)
-* Ray tracing cores (affects simulation speed)
+- VRAM capacity (affects number of sensors and resolution)
+- Ray tracing cores (affects simulation speed)
 
 ## Related Tutorials
 
-* [RTX Lidar Sensors](ROS_2.md) - Publishing RTX Lidar data to ROS2
-* [Debug Drawing Extension API](Debugging_Profiling.md) - Visualizing point clouds and geometry
-* [Util Snippets](Python_Scripting_and_Tutorials.md) - Rendering and visualization utilities
+- [RTX Lidar Sensors](ROS_2.md) - Publishing RTX Lidar data to ROS2
+- [RTX Radar Sensors](ROS_2.md) - Publishing RTX Radar data to ROS2
+- [Multi-Tick Rendering](Sensors.md) - Multi-tick rendering and 5.x → 6.0 migration
+- [Debug Drawing Extension API](Debugging_Profiling.md) - Visualizing point clouds and geometry
+- [Util Snippets](Python_Scripting_and_Tutorials.md) - Rendering and visualization utilities
 
 ---
 
+<!-- page: sensors/isaacsim_sensors_rtx_lidar | RTX Lidar Sensor -->
+
 # RTX Lidar Sensor
 
-RTX Lidar sensors are simulated at render time on the GPU with RTX hardware.
-Their results are then copied to the `GenericModelOutput` AOV for use.
+Tool Reference
+
+RTX Lidar sensors are simulated at render time on the GPU with RTX hardware. Their results are then copied to the `GenericModelOutput` AOV for use.
 
 ## Overview
 
-Note
+RTX Lidars are rendered using `OmniLidar` prims, with the `OmniSensorGenericLidarCoreAPI` schema applied, as configured by attributes on the prim. After attaching a render product to the `OmniLidar` prim, and setting the `GenericModelOutput` AOV on the render product, the RTXSensor renderer will write Lidar render results to the AOV.
 
-In Isaac Sim 4.5 and earlier, RTX sensors were based on `Camera` prims. If the `Camera` prim’s
-`sensorModelPluginName` attribute was set to `omni.sensors.nv.lidar.lidar_core.plugin`, then the
-`Camera` prim was used to render the Lidar. The Lidar was configured using a JSON file whose
-filename (without extension) was set in the `Camera` prim’s `sensorModelConfig` attribute, assuming
-the file was present in a folder specified by the `app.sensors.nv.lidar.profileBaseFolder` setting.
-Support for `Camera` prims as RTX Lidars was deprecated in Isaac Sim 5.0.
-
-See [Convert a JSON File to an OmniLidar USD File](#isaacsim-sensors-rtx-lidar-convert-json-to-omni-lidar) for details on how to convert a JSON file to a USD file containing an equivalent `OmniLidar` prim.
-
-RTX Lidars are rendered using `OmniLidar` prims, with the `OmniSensorGenericLidarCoreAPI` schema applied,
-as configured by attributes on the prim. After attaching a render product to the `OmniLidar` prim, and setting
-the `GenericModelOutput` AOV on the render product, the RTXSensor renderer will write Lidar render results to the AOV.
-
-The `OmniSensorGenericLidarCoreAPI` schema is defined in the `omni.usd.schema.omni_sensors` extension, documented [here](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.usd.schema.omni_sensors/107.3.0/omni_sensors_schema.html).
+The `OmniSensorGenericLidarCoreAPI` schema is defined in the `omni.usd.schema.omni_sensors` extension, documented [here](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/latest/omni_sensors_schema.html).
 
 ## How to Create an RTX Lidar
 
-The `isaacsim.sensors.rtx` extension provides two APIs for creating RTX Lidars. In addition, the `omni.replicator.core`
-extension provides even lower-level APIs for creating `OmniLidar` prims (including batch creation) and attaching render
-products to them.
+The `isaacsim.sensors.experimental.rtx` extension provides Python APIs for creating RTX Lidars. In addition, the `omni.replicator.core` extension provides even lower-level APIs for creating `OmniLidar` prims (including batch creation) and attaching render products to them.
 
-### Create an RTX Lidar through Command
+### Create an RTX Lidar Using the `Lidar` Class
 
-The lower-level `IsaacSensorCreateRtxLidar` command creates a reference on the stage to a known Lidar USD or USDA asset,
-a generic `OmniLidar` prim with the appropriate schemas applied, or a `Camera` prim with the appropriate attributes
-to support deprecated workflows.
+The `Lidar` class provides a high-level Python interface for creating and wrapping `OmniLidar` prims. Use `Lidar.create()` to create a new sensor from a known configuration name or USD file, or `Lidar(path)` to wrap an existing `OmniLidar` prim on the stage.
 
-```python
-import omni
-from pxr import Gf
-
-# Specify attributes to apply to the ``OmniLidar`` prim.
-sensor_attributes = {"omni:sensor:Core:scanRateBaseHz": 20}
-
-_, sensor = omni.kit.commands.execute(
-    "IsaacSensorCreateRtxLidar",
-    translation=Gf.Vec3d(0, 0, 0),
-    orientation=Gf.Quatd(
-        1,
-        0,
-        0,
-        0,
-    ),
-    path="/lidar",
-    parent=None,
-    config="Example_Rotary",
-    visiblity=False,
-    variant=None,
-    force_camera_prim=False,
-    **sensor_attributes,
-)
-```
-
-The example command above creates a reference to `Example_Rotary.usda` as an `OmniLidar` prim in the stage at the
-specified `translation` with the specified `orientation`, at path `/lidar`. The prim is set to be invisible
-in the stage. The `Example_Rotary` config does not support variant sets, so `variant` is unused. The prim’s
-`omni:sensor:Core:scanRateBaseHz` attribute is set from 10 Hz (default) to 20 Hz.
-
-Setting `force_camera_prim` to `True` will instead create an invisible `Camera` prim at the specified `translation`
-and `orientation`, with the `sensorModelConfig` attribute set to `Example_Rotary`.
-
-Setting `config` to `None` will create a generic `OmniLidar` prim with the `OmniSensorGenericLidarCoreAPI` schema applied;
-any additional keyword arguments will be passed through and set as attributes on the `OmniLidar` prim.
-
-Review the [OmniSensorGenericLidarCoreAPI](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreapi)
-schema and [OmniSensorGenericLidarCoreEmitterStateAPI](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreemitterstateapi)
-schema in the `omni.usd.schema.omni_sensors` extension to learn which attributes can be set on the `OmniLidar` prim.
-
-If you are specifying emitter state attributes, the attribute names must be prefixed with the appropriate emitter state count, for example,
-`OmniSensorGenericLidarCoreEmitterStateAPI:s001:elevationDeg` or `OmniSensorGenericLidarCoreEmitterStateAPI:s002:azimuthDeg`.
-
-### Create an RTX Lidar through the `LidarRtx` Class
-
-The higher-level `LidarRtx` class provides a Python interface for creating and configuring RTX Lidars.
-In addition to passing constructor arguments to the `IsaacSensorCreateRtxLidar` command, the `LidarRtx`
-class automatically wraps around the resulting `OmniLidar` prim and attaches a render product to it.
-
-It includes APIs to attach appropriate `isaacsim.sensors.rtx`, [annotators](Sensors.md), and any writers to the render product. It also includes APIs to read annotator and writer results each frame through a data dictionary returned by the
-`get_data` method.
-
-An example of creating an RTX Lidar through the `LidarRtx` class is shown below:
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
 ```python
 import numpy as np
-import omni
-from isaacsim.sensors.rtx import LidarRtx
+from isaacsim.sensors.experimental.rtx import Lidar
 
-sensor_attributes = {"omni:sensor:Core:scanRateBaseHz": 20}
-
-# Create the RTX Lidar with the specified attributes.
-sensor = LidarRtx(
-    prim_path="/lidar",
-    translation=np.array([0.0, 0.0, 1.0]),
-    orientation=np.array([1.0, 0.0, 0.0, 0.0]),
-    config_file_name="Example_Rotary",
-    **sensor_attributes,
+# Create an RTX Lidar from a known sensor configuration.
+lidar = Lidar.create(
+    path="/World/lidar",
+    config="Example_Rotary",
+    translations=np.array([0.0, 0.0, 1.0]),
+    orientations=np.array([1.0, 0.0, 0.0, 0.0]),
+    attributes={"omni:sensor:Core:scanRateBaseHz": 20},
 )
 ```
 
-Similar to the command above, the specified call to `LidarRtx` creates a reference to `Example_Rotary.usda` as
-an `OmniLidar` prim in the stage at the specified `translation` with the specified `orientation`, at path
-`/lidar`. The prim is set to be invisible in the stage. The `Example_Rotary` config does not support variant sets,
-so `variant` is unused. The prim’s `omni:sensor:Core:scanRateBaseHz` attribute is set from 10 Hz (default) to 20 Hz.
+The snippet above creates a reference to `Example_Rotary.usda` as an `OmniLidar` prim in the stage at the specified `translations` with the specified `orientations`, at path `/World/lidar`. The `Example_Rotary` config does not support variant sets, so `variant` is unused. The prim’s `omni:sensor:Core:scanRateBaseHz` attribute is set from 10 Hz (default) to 20 Hz via the `attributes` dictionary.
+
+Review the [OmniSensorGenericLidarCoreAPI](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreapi) schema and [OmniSensorGenericLidarCoreEmitterStateAPI](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreemitterstateapi) schema in the `omni.usd.schema.omni_sensors` extension to learn what attributes can be set on the `OmniLidar` prim.
+
+**Note**
+
+`Lidar.create()` accepts either `config` (a registered configuration name from `isaacsim.sensors.experimental.rtx.SUPPORTED_LIDAR_CONFIGS`) **or** `usd_path` (a direct path to an `OmniLidar` USD asset) — the two are mutually exclusive. Both `Lidar.create()` and `Lidar(...)` accept `schemas` (a list of additional USD schemas to apply) and `attributes` (a dict of prim attributes to author). Transforms are passed as plural arrays (`positions=[[...]]` / `translations=[[...]]` / `orientations=[[...]]` / `scales=[[...]]`); only `N=1` is supported per sensor.
+
+### Tick Rate
+
+The `tick_rate` parameter (Hz) controls how frequently the sensor renders. A value of `0` (the default) enables autotrigger mode, where the sensor renders every simulation frame. Setting a nonzero value causes the sensor to render at the specified frequency independently of the simulation step rate. This maps to the `omni:sensor:tickRate` prim attribute.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Lidar
+
+# Render at 10 Hz regardless of simulation frame rate.
+lidar = Lidar.create("/World/Lidar", config="Example_Rotary", tick_rate=10.0)
+```
+
+**Warning**
+
+For `OmniLidar` prims, `tick_rate` (i.e. `omni:sensor:tickRate`) **must** equal `omni:sensor:Core:scanRateBaseHz` for scan accumulation and multi-tick rendering to behave correctly. Mismatched values cause the Lidar to emit partial scans every frame instead of accumulating to a full scan, which silently breaks LaserScan publishing and any pipeline that expects a full scan per tick. See [OmniLidar Tick Rate Must Equal scanRateBaseHz](Sensors.md) for details.
+
+**Note**
+
+`tick_rate` is the recommended replacement for the deprecated `frameSkipCount` parameter on ROS2 helper nodes. For the full migration story, see [Multi-Tick Rendering](Sensors.md).
+
+### Auxiliary Output Level
+
+RTX Lidar exposes auxiliary data through the `aux_output_level` constructor parameter. Valid values are `"NONE"` (default), `"BASIC"`, `"EXTRA"`, `"FULL"`.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Lidar
+
+lidar = Lidar.create("/World/Lidar", config="Example_Rotary", aux_output_level="BASIC")
+```
+
+See [Auxiliary Output Level and the GenericModelOutput RenderVar](Sensors.md) for the full attribute-flow explanation and the migration from the removed `omni:sensor:Core:auxOutputType` attribute, and [Known issue: last-attach-wins propagation of GMO channels](Sensors.md) for a known issue when multiple RTX sensors with different auxiliary levels share a stage. See [RTX Sensor Annotators](Sensors.md) for the per-level field listing.
+
+### Scan Accumulation
+
+The `accumulate_outputs` parameter (default `True`) controls the `omni:sensor:Core:accumulateOutputs` prim attribute. When `True`, the Lidar accumulates data over multiple frames until a full scan is complete. For rotary lidars, a full scan corresponds to a 360-degree rotation; for solid-state lidars, a full scan covers the full azimuth sweep.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Lidar
+
+# Disable accumulation to get per-frame partial scans.
+lidar = Lidar.create("/World/Lidar", config="Example_Rotary", accumulate_outputs=False)
+```
+
+**Warning**
+
+Scan accumulation only behaves correctly when `omni:sensor:tickRate` equals `omni:sensor:Core:scanRateBaseHz` on the prim. With mismatched values the Lidar produces partial scans every frame regardless of `accumulate_outputs`. See [OmniLidar Tick Rate Must Equal scanRateBaseHz](Sensors.md).
 
 ## How to Collect Data from an RTX Lidar
 
-The recommended method for collecting data from an RTX Lidar is to use Replicator Annotators.
+The recommended method for collecting data from an RTX Lidar is to use the `LidarSensor` runtime class, which wraps a `Lidar` authoring object and manages Replicator Annotators.
 
-Isaac Sim offers multiple [RTX Sensor Annotators](Sensors.md). The `LidarRtx` class
-described above offers APIs for attaching any of those annotators to the `OmniLidar` prim it wraps,
-as well as the `GenericModelOutput` annotator. Refer to [Reading Data from the GenericModelOutput Buffer](Sensors.md) for
-more details on how to use the `GenericModelOutput` annotator.
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Lidar, LidarSensor, parse_generic_model_output_data
+
+lidar = Lidar.create("/World/Lidar", config="Example_Rotary")
+
+sensor = LidarSensor(lidar, annotators=["generic-model-output"])
+data, info = sensor.get_data("generic-model-output")
+gmo = parse_generic_model_output_data(data)
+```
+
+Isaac Sim also offers lower-level [RTX Sensor Annotators](Sensors.md) that can be attached directly to render products. Refer to [Reading Data from the GenericModelOutput Buffer](Sensors.md) for more details on how to use the `GenericModelOutput` annotator.
 
 ## Visualizing RTX Lidar Output
 
@@ -890,26 +1421,35 @@ There are several ways to visualize RTX Lidar point cloud data in Isaac Sim:
 
 ### Debug Draw
 
-The [Debug Draw Extension](Debugging_Profiling.md) provides a performance-efficient method for visualizing point clouds directly in the viewport.
-The geometry drawn with Debug Draw remains persistent across frames and does not interact with the physics scene.
+The [Debug Draw Extension](Debugging_Profiling.md) provides a performance-efficient method for visualizing point clouds directly in the viewport. The geometry drawn with Debug Draw remains persistent across frames and does not interact with the physics scene.
 
-The standalone example `rtx_lidar.py` demonstrates using Debug Draw to visualize RTX Lidar output:
+The standalone example `create_lidar_basic.py` demonstrates using Debug Draw to visualize RTX Lidar output:
 
-```python
-./python.sh standalone_examples/api/isaacsim.util.debug_draw/rtx_lidar.py --config Example_Rotary
+```bash
+# Basic Lidar creation with debug draw visualization
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_lidar_basic.py
 ```
 
-For more information on Debug Draw APIs, see [Debug Drawing Extension API](Debugging_Profiling.md) and [Util Snippets](Python_Scripting_and_Tutorials.md).
+For more information on Debug Draw APIs, refer to [Debug Drawing Extension API](Debugging_Profiling.md) and [Util Snippets](Python_Scripting_and_Tutorials.md).
+
+**Coloring points by a scalar field**
+
+Points can be colored in real time by any per-point scalar field (`distance`, `intensity`, etc.) using the `register_scalar_colored_point_cloud_writer` helper, which wires an `IsaacExtractRTXSensorPointCloud` → `IsaacMapScalarsToColors` → `DebugDrawPointCloud` OmniGraph pipeline automatically:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.util.debug_draw/test_lidar_point_cloud_coloring.py \
+    --scalar distance
+```
+
+See [Point Cloud Export, Import, and Coloring](Debugging_Profiling.md) for the full export → import → color workflow.
 
 ### Viewport Debug Views
 
-You can visualize non-visual material IDs in the viewport by selecting **RTX - Real-Time** > **Debug View** > **Non-Visual Material ID**.
-This shows how materials appear to RTX sensors, which is useful for debugging material configurations.
-See [RTX Sensor Non-Visual Materials](Sensors.md) for details.
+You can visualize non-visual material IDs in the viewport by selecting **RTX - Real-Time** > **Debug View** > **Non-Visual Material ID**. This shows how materials appear to RTX sensors, which is useful for debugging material configurations. Refer to [RTX Sensor Non-Visual Materials](Sensors.md) for details.
 
 ### RViz2 Visualization
 
-When using ROS2, point cloud data can be visualized in RViz2. See the [ROS2 Integration](#isaacsim-sensors-rtx-lidar-ros2) section below.
+When using ROS2, point cloud data can be visualized in RViz2. Refer to the [ROS2 Integration](Sensors.md) section below.
 
 ## ROS2 Integration
 
@@ -917,243 +1457,144 @@ Isaac Sim provides full support for publishing RTX Lidar data to ROS2 as standar
 
 ### Supported Message Types
 
-* `sensor_msgs/PointCloud2` - Full 3D point cloud data
-* `sensor_msgs/LaserScan` - 2D laser scan data (for 2D Lidar configurations)
+- `sensor_msgs/PointCloud2` - Full 3D point cloud data
+- `sensor_msgs/LaserScan` - 2D laser scan data (for 2D Lidar configurations)
 
 For a comprehensive guide on integrating RTX Lidar sensors with ROS2, including:
 
-* Adding RTX Lidar ROS2 bridge nodes via OmniGraph
-* Publishing LaserScan and PointCloud2 messages
-* Using the menu shortcut to create RTX Lidar sensor publishers
-* Visualizing multiple sensors in RViz2
-* Exposing RTX Lidar metadata (intensity, object IDs) in PointCloud2 messages
+- Adding RTX Lidar ROS2 bridge nodes via OmniGraph
+- Publishing LaserScan and PointCloud2 messages
+- Using the menu shortcut to create RTX Lidar sensor publishers
+- Visualizing multiple sensors in RViz2
+- Exposing RTX Lidar metadata (intensity, object IDs) in PointCloud2 messages
 
-See the [RTX Lidar ROS2 Tutorial](ROS_2.md).
+Refer to the [RTX Lidar ROS2 Tutorial](ROS_2.md).
 
 ### Quick Start
 
-To quickly add ROS2 publishing for an RTX Lidar sensor:
+To add ROS 2 publishing for an RTX Lidar sensor:
 
 1. Create an RTX Lidar sensor using the methods described above.
 2. Go to **Tools** > **Robotics** > **ROS 2 OmniGraphs** > **RTX Lidar**.
 3. Configure the graph path, Lidar prim, frame ID, and select the data types to publish.
 4. Press **Play** to begin publishing.
 
+By default, the viewport does not change when publishing starts, because the data goes to ROS 2 topics. To confirm that messages are being published, use `ros2 topic list` and `ros2 topic echo` as described in [Verifying RTX Lidar ROS 2 topics](ROS_2.md), or visualize them in RViz2. To draw the Lidar points in the viewport, check **Show Debug View** on the **ROS 2 RTX Lidar Helper** node in the generated graph before pressing **Play**.
+
 ## RTX Lidar Asset Library
 
-Isaac Sim includes a library of [RTX Lidars](Sensors.md) that can be loaded
-onto the stage by specifying the `config` and `variant` parameters of the `IsaacSensorCreateRtxLidar` command,
-or the `config_file_name` parameter of the `LidarRtx` constructor. The `config` or `config_file_name` parameter can be the following:
+Isaac Sim includes a library of [RTX Lidar Sensors](Isaac_Sim_Assets.md) that can be loaded onto the stage by specifying the `config` and `variant` parameters of `Lidar.create()`. The `config` parameter can be the following:
 
-* The exact name of a Lidar model USD file without extension, as provided in the *Content Browser* and noted in the [RTX Lidars](Sensors.md) library (for example, `HESAI_XT32_SD10`).
-* The exact name of a Lidar model USD file as noted above, but with spaces replacing underscore (for example, `HESAI XT32 SD10`).
-* The exact name of a Lidar model USD file as noted above, omitting the vendor name (for example, `XT32_SD10`).
-* The exact name of a Lidar model USD file as noted above, omitting the vendor name and replacing underscores with spaces (for example, `XT32 SD10`). This option matches the name of the Lidar in the **Create** > **Isaac** > **Sensors** menu.
+- The exact name of a Lidar model USD file without extension, as provided in the *Content Browser* and noted in the [RTX Lidar Sensors](Isaac_Sim_Assets.md) library (for example, `HESAI_XT32_SD10`).
+- The exact name of a Lidar model USD file as noted above, omitting the vendor name (for example, `XT32_SD10`).
 
-The optional `variant` will select the specific variant of the provided Lidar configuration, as noted in the model’s documentation. For example,
-the snippet below will load a SICK picoScan150 Lidar with the `Normal_11` variant selected.
+The optional `variant` parameter selects a specific variant of the provided Lidar configuration. `variant` accepts two forms:
+
+- A flat string for USDs that author a single variant set named `sensor` (most configurations, including the Ouster OS family). The string is applied against that `sensor` set.
+- A `dict[str, str]` mapping `{variant_set: variant_name, ...}` for USDs that author multiple variant sets (notably the SICK family, which uses `Product` and `Profile` sets). Pairs are applied in dict insertion order, so outer variant sets must come first.
+
+The full set of supported configs and their variant shapes is exposed via `isaacsim.sensors.experimental.rtx.SUPPORTED_LIDAR_CONFIGS`; iterate over it to enumerate the available `(config, variant)` combinations programmatically.
+
+The snippet below loads a SICK picoScan100 Lidar with the `picoScan150Pro` product and the `Profile11_15Hz_1p0deg` profile selected.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
 ```python
-import omni
-from pxr import Gf
+from isaacsim.sensors.experimental.rtx import Lidar
 
-_, sensor = omni.kit.commands.execute(
-    "IsaacSensorCreateRtxLidar",
-    path="/lidar",
-    config="picoScan150",
-    variant="Profile_11",
+# The SICK picoScan100 USD authors two variant sets ("Product" and "Profile"),
+# so the variant must be passed as a dict mapping each variant set to its
+# selection. For configs whose USD authors a single "sensor" variant set
+# (e.g. Ouster OS1), pass a flat string instead -- e.g. variant="OS1_REV6_32ch20hz1024res".
+lidar = Lidar.create(
+    path="/World/lidar",
+    config="picoScan100",
+    variant={"Product": "picoScan150Pro", "Profile": "Profile11_15Hz_1p0deg"},
 )
 ```
 
 ## Sensor Materials
 
-The material system for RTX Lidar allows content creators to assign sensor material types to partial material prim names on a USD stage. Lidar return behavior depends on material properties (for example, emissivity, reflectivity),
-as described below.
-
-- RTX Sensor Non-Visual Materials
-
-## Convert a JSON File to an OmniLidar USD File
-
-Isaac Sim includes a utility tool to automatically convert legacy JSON Lidar configuration files to USD file(s) containing OmniLidar prims.
-
-The tool can be run as a standalone application using:
-
-```python
-./python.sh tools/isaacsim.sensors.rtx/convert_lidar_json_to_usda.py
-```
-
-Providing the `-h` or `--help` flag will display the usage information for the tool.
-
-The tool will automatically convert multiple provided JSON files to corresponding USD files containing an equivalent `OmniLidar` prim,
-and can compile JSON files associated with variant configurations or profiles of the same Lidar model into a single USD, using
-[USD variant sets](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/terms/variant-set.html) to allow the user to select the appropriate profile when creating an `OmniLidar` prim.
+The material system for RTX Lidar allows content creators to assign sensor material types to partial material prim names on a USD stage. Lidar return behavior depends on material properties (for example, emissivity, reflectivity), as described in [RTX Sensor Non-Visual Materials](Sensors.md).
 
 ## Standalone Examples
 
 For examples of creating and/or collecting data from a RTX Lidar, refer to the following:
 
-```python
+**Basic Creation and Visualization**
+
+```bash
+# Basic Lidar creation with debug draw visualization
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_lidar_basic.py
+
+# Lidar with vendor configs (Ouster, SICK, HESAI) and variants
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_lidar_with_config_and_variants.py
+```
+
+**Point Cloud Export and Visualization**
+
+```bash
+# Export the first valid Lidar scan to a .npz file
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/export_point_cloud.py \
+    --output-file /tmp/my_cloud.npz
+
+# Import a saved .npz cloud and display it in the viewport
+./python.sh standalone_examples/api/isaacsim.util.debug_draw/import_point_cloud.py \
+    --input-file /tmp/my_cloud.npz
+
+# Color a live Lidar point cloud by distance or intensity
+./python.sh standalone_examples/api/isaacsim.util.debug_draw/test_lidar_point_cloud_coloring.py \
+    --scalar distance
+```
+
+**Data Collection and Inspection**
+
+```bash
+# Inspect GenericModelOutput (GMO) data at different auxiliary levels
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/inspect_lidar_gmo.py --aux-data-level FULL
+
+# Resolve object IDs to USD prim paths for semantic segmentation
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/resolve_lidar_object_ids.py
+```
+
+**Robot Integration**
+
+```bash
+# Lidar + LidarSensor integration with a wheeled robot
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/lidar_robot_integration.py
+```
+
+**ROS2 Integration**
+
+```bash
 ./python.sh standalone_examples/api/isaacsim.ros2.bridge/rtx_lidar.py
 ```
 
-```python
-./python.sh standalone_examples/api/isaacsim.sensors.rtx/inspect_lidar_metadata.py
-```
+**Note**
 
-```python
-./python.sh standalone_examples/api/isaacsim.sensors.rtx/resolve_object_ids_from_gmo.py
-```
-
-```python
-./python.sh standalone_examples/api/isaacsim.sensors.rtx/rotating_lidar_rtx.py
-```
-
-```python
-./python.sh standalone_examples/api/isaacsim.util.debug_draw/rtx_lidar.py --config Example_Rotary
-```
-
-```python
-./python.sh standalone_examples/api/isaacsim.util.debug_draw/rtx_lidar.py --config Example_Solid_State
-```
-
-Note
-
-See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
+Refer to the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
 ---
 
-# RTX Sensor Non-Visual Materials
-
-The `omni.sensors.nv.materials` extension, documented [here](http://omniverse-docs.s3-website-us-east-1.amazonaws.com/omni.sensors.nv.materials/1.6.0-coreapi/materials_extension.html), provides support for rendering materials which are visible in non-visual spectra for RTX sensors. These materials
-are referred to as “non-visual materials”.
-
-As described in the extension documentation, non-visual materials are rendered via USD attributes, and can be specified in the USD file. Isaac Sim includes APIs in the `isaacsim.sensors.rtx` extension to simplify setting these attributes on `Material` prims. The renderer
-will compute a material ID for each non-visual material, based on the combination of provided attributes. This material ID is provided by the `GenericModelOutput` AOV, and is exposed by multiple Annotators. See [RTX Sensor Annotators](Sensors.md) for more details.
-
-## Specifying Non-Visual Material Attributes
-
-Valid non-visual material attribute names and values are specified [in Omniverse Kit documentation](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.materials/latest/materials_extension.html#materials-coatings-and-attributes).
-
-### User Interface
-
-Attributes may be added to materials from the UI by right-clicking the material in the *Stage* window, then selecting **Add** > **Attribute**.
-This will open a new window like the one below, enabling you to specify custom non-visual attributes.
-
-After adding the new attribute, it will appear in the material’s properties, at which point it can be populated:
-
-### Python
-
-`isaacsim.sensors.rtx` includes several Python APIs to simplify setting non-visual material attributes on `Material` prims. The following standalone example
-demonstrates how to use these APIs. Examine the source code to learn more.
-
-```python
-./python.sh standalone_examples/api/isaacsim.sensors.rtx/specify_non_visual_materials.py
-```
-
-Upon running this example, you should see the following:
-
-Observe each cube is colored differently in the visual spectrum. Select the `Non-Visual Material ID` Debug View in the viewport by selecting **RTX - Real-Time** > **Debug View** > **Non-Visual Material ID**. The following image
-shows the menu selection:
-
-After selecting the Debug View, you should see the following:
-
-The `Non-Visual Material ID` Debug View shows the material ID for each non-visual material as a color, which can be used to identify the material in the scene.
-Observe each cube’s color changes compared to the default view to reflect the material ID, which is computed from the combination of non-visual material attributes applied to the visual material
-applied to the cube.
-
-## Mapping Visual Materials to RTX Sensor Non-Visual Materials (Deprecated)
-
-Warning
-
-Mapping Visual Materials to RTX Sensor non-visual materials via a CSV specification is deprecated as of Isaac Sim 5.1. By default, RTX Sensor non-visual materials will
-now be specified and rendered via USD attributes (see above).
-
-There are 21 sensor materials that are rendered in the visual spectrum, and more can not be added at this time. Their properties are stored in JSON files by the same name, located in
-the `./data/material_files/` folder.
-
-| Index | Sensor Material Type |
-| --- | --- |
-| 0 | Default |
-| 1 | AsphaltStandard |
-| 2 | AsphaltWeathered |
-| 3 | VegetationGrass |
-| 4 | WaterStandard |
-| 5 | GlassStandard |
-| 6 | FiberGlass |
-| 7 | MetalAlloy |
-| 8 | MetalAluminum |
-| 9 | MetalAluminumOxidized |
-| 10 | PlasticStandard |
-| 11 | RetroMarkings |
-| 12 | RetroSign |
-| 13 | RubberStandard |
-| 14 | SoilClay |
-| 15 | ConcreteRough |
-| 16 | ConcreteSmooth |
-| 17 | OakTreeBark |
-| 18 | FabricStandard |
-| 19 | PlexiGlassStandard |
-| 20 | MetalSilver |
-| 31 | INVALID |
-
-### Using Sensor Material Mapping
-
-In the legacy system, Isaac Sim must know how to map material IDs to the sensor material type
-in the table above. This is done by setting the following `carb` setting on the command line:
-
-```python
---/rtx/materialDb/rtSensorNameToIdMap="DefaultMaterial:0;AsphaltStandardMaterial:1;AsphaltWeatheredMaterial:2;VegetationGrassMaterial:3;WaterStandardMaterial:4;GlassStandardMaterial:5;FiberGlassMaterial:6;MetalAlloyMaterial:7;MetalAluminumMaterial:8;MetalAluminumOxidizedMaterial:9;PlasticStandardMaterial:10;RetroMarkingsMaterial:11;RetroSignMaterial:12;RubberStandardMaterial:13;SoilClayMaterial:14;ConcreteRoughMaterial:15;ConcreteSmoothMaterial:16;OakTreeBarkMaterial:17;FabricStandardMaterial:18;PlexiGlassStandardMaterial:19;MetalSilverMaterial:20"
-```
-
-Having set `rtx.materialDb.rtSensorNameToIdMap`, edit `kit/rendering-data/runtime/RtxSensorMaterialMap.csv` to map exact material name tokens to sensor material types.
-
-The `RtxSensorMaterialMap.csv` file contains a material prim partial names to sensor material type pairs. The ones that come with Isaac Sim by default can be deleted as they may clash with names you wish to set.
-There is only one CSV file. It controls the material mapping for all of the content. It is read at Isaac Sim startup and any changes made during runtime will not appear until Isaac Sim is restarted.
-
-As an example, consider this scene:
-
-The `/Root/SM_floor29/SM_floor02/SM_floor02` prim has a material prim assigned to it whose path is `/Root/SM_floor29/Looks/MI_Floor_02b`. If you want to add
-an entry to the CSV file so that the `SM_floor02` prim looks like rough concrete to the RTX sensors, you would add the entry:
-
-```python
-mi_floor_02b,ConcreteRoughMaterial
-```
-
-Note that in the CSV mapping file, the first token after the first appearance of `/Looks/` in the material prim name attached to the mesh is used, and it must
-always be lowercase in the CSV file, no matter what the case is on the stage. Also note how the word Material is concatenated onto the sensor material type from
-the table above.
-
-### Debugging
-
-The carb parameter:
-
-```python
-[settings]
-rtx.materialDb.rtSensorMaterialLogs=true
-```
-
-can help. If set to true, it will output a list of all the materials in the scene that are NOT mapped to a sensor material. This
-list outputs to the terminal and the log at Isaac Sim startup.
-
----
+<!-- page: sensors/isaacsim_sensors_rtx_radar | RTX Radar Sensor -->
 
 # RTX Radar Sensor
 
-RTX Radar sensors are simulated at render time on the GPU with RTX hardware.
-Their results are then copied to the `GenericModelOutput` AOV for use.
+Tool Reference
 
-Warning
+RTX Radar sensors are simulated at render time on the GPU with RTX hardware. Their results are then copied to the `GenericModelOutput` AOV for use.
+
+**Warning**
 
 **Motion BVH Must Be Enabled for RTX Radar**
 
-RTX Radar requires Motion BVH to be enabled for the Doppler effect—and therefore RTX Radar entirely—to be modeled correctly.
-**Without Motion BVH enabled, RTX Radar will not produce accurate results.**
+RTX Radar requires Motion BVH to be enabled for the Doppler effect—and therefore RTX Radar entirely—to be modeled correctly. **Without Motion BVH enabled, RTX Radar will not produce accurate results.**
 
 Motion BVH is disabled by default in Isaac Sim for performance reasons. You must explicitly enable it before using RTX Radar.
 
 **To enable Motion BVH**, add the following command line arguments when launching Isaac Sim:
 
-```python
+```bash
 --/renderer/raytracingMotion/enabled=true \
 --/renderer/raytracingMotion/enableHydraEngineMasking=true \
 --/renderer/raytracingMotion/enabledForHydraEngines='0,1,2,3,4'
@@ -1161,81 +1602,125 @@ Motion BVH is disabled by default in Isaac Sim for performance reasons. You must
 
 Or in standalone Python, pass `enable_motion_bvh=True` to the `SimulationApp` constructor.
 
-See [How to Enable Motion BVH](Sensors.md) for complete instructions.
+Refer to [How to Enable Motion BVH](Sensors.md) for complete instructions.
 
 ## Overview
 
-Note
-
-In Isaac Sim 4.5 and earlier, RTX sensors were based on `Camera` prims. If the `Camera` prim’s
-`sensorModelPluginName` attribute was set to `omni.sensors.nv.radar.wpm_dmatapprox.plugin`, then the
-`Camera` prim was used to render the Radar. The Radar was configured using a JSON file whose
-filename (without extension) was set in the `Camera` prim’s `sensorModelConfig` attribute, assuming
-the file was present in a folder specified by the `app.sensors.nv.radar.profileBaseFolder` setting.
-Support for `Camera` prims as RTX Radars was deprecated in Isaac Sim 5.0.
-
-RTX Radars are rendered using `OmniRadar` prims, with the `OmniSensorGenericRadarWpmDmatAPI` schema applied,
-as configured by attributes on the prim. After attaching a render product to the `OmniRadar` prim, and setting
-the `GenericModelOutput` AOV on the render product, the RTXSensor renderer will write Radar render results to the AOV.
+RTX Radars are rendered using `OmniRadar` prims, with the `OmniSensorGenericRadarWpmDmatAPI` schema applied, as configured by attributes on the prim. After attaching a render product to the `OmniRadar` prim, and setting the `GenericModelOutput` AOV on the render product, the RTXSensor renderer will write Radar render results to the AOV.
 
 ## How to Create an RTX Radar
 
-The `isaacsim.sensors.rtx` extension provides one API for creating RTX Radars. In addition, the `omni.replicator.core`
-extension provides even lower-level APIs for creating `OmnRadar` prims (including batch creation) and attaching render
-products to them.
+The `isaacsim.sensors.experimental.rtx` extension provides the `Radar` class for creating RTX Radars. In addition, the `omni.replicator.core` extension provides even lower-level APIs for creating `OmniRadar` prims (including batch creation) and attaching render products to them.
 
-### Create an RTX Radar using Command
+### Create an RTX Radar Using the `Radar` Class
 
-The `IsaacSensorCreateRtxRadar` command creates
-a generic `OmniRadar` prim with the appropriate schemas applied, or a `Camera` prim with the appropriate attributes
-to support deprecated workflows.
+The `Radar` class creates or wraps an `OmniRadar` prim with the appropriate schemas applied.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
 ```python
-import omni
-from pxr import Gf
+import carb
+import isaacsim.core.experimental.utils.stage as stage_utils
+import numpy as np
+from isaacsim.sensors.experimental.rtx import Radar
 
-# Specify attributes to apply to the ``OmniRadar`` prim.
-sensor_attributes = {"omni:sensor:tickRate": 10}
+# RTX Radar requires Motion BVH to be enabled for Doppler velocity estimation.
+settings = carb.settings.get_settings()
+settings.set("/renderer/raytracingMotion/enabled", True)
+settings.set("/renderer/raytracingMotion/enableHydraEngineMasking", True)
+settings.set("/renderer/raytracingMotion/enabledForHydraEngines", "0,1,2,3,4")
 
-_, sensor = omni.kit.commands.execute(
-    "IsaacSensorCreateRtxRadar",
-    translation=Gf.Vec3d(0, 0, 0),
-    orientation=Gf.Quatd(
-        1,
-        0,
-        0,
-        0,
-    ),
-    path="/radar",
-    parent=None,
-    visibility=False,
-    variant=None,
-    force_camera_prim=False,
-    **sensor_attributes,
+# Ensure a /World Xform exists on the stage as the parent for the radar.
+stage_utils.define_prim("/World", "Xform")
+
+# Create an RTX Radar with a custom tick rate.
+radar = Radar(
+    path="/World/radar",
+    tick_rate=10,
+    translations=np.array([0.0, 0.0, 0.0]),
+    orientations=np.array([1.0, 0.0, 0.0, 0.0]),
 )
 ```
 
-The example command above creates an `OmniRadar` prim in the stage at the
-specified `translation` with the specified `orientation`, at path `/radar`. The prim is set to be invisible
-in the stage. The prim’s `omni:sensor:Core:tickRate` attribute is set to 10 Hz from 20 Hz (default).
+The snippet above creates an `OmniRadar` prim at path `/World/radar` with `omni:sensor:tickRate` set to 10 Hz.
 
-Review the [OmniSensorGenericRadarWpmDmatAPI](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericradarwpmdmatapi)
-schema in the `omni.usd.schema.omni_sensors` extension to learn which attributes can be set on the `OmniRadar` prim.
+Review the [OmniSensorGenericRadarWpmDmatAPI](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericradarwpmdmatapi) schema in the `omni.usd.schema.omni_sensors` extension to learn which attributes can be set on the `OmniRadar` prim.
 
-Setting `force_camera_prim` to `True` will instead create an invisible `Camera` prim at the specified `translation`
-and `orientation`.
+**Note**
 
-Annotators can then be attached to the `OmniRadar` prim to collect and visualize the Radar results.
-Details about available annotators can be explored [here](Sensors.md).
+`Radar.create()` accepts `config` (from `isaacsim.sensors.experimental.rtx.SUPPORTED_RADAR_CONFIGS`) or `usd_path` (mutually exclusive), plus `attributes` for prim-attribute overrides and the plural transform arrays (`positions=[[...]]` / `translations=[[...]]` / `orientations=[[...]]` / `scales=[[...]]`; `N=1`). Additional USD schemas via `schemas=[...]` are accepted by the `Radar(...)` constructor — pass them through `Radar(...)` directly if you need them, since `Radar.create()` does not currently forward `schemas`.
+
+Annotators can then be attached to the `OmniRadar` prim to collect and visualize the Radar results. Details about available annotators can be explored [here](Sensors.md).
+
+### Tick Rate
+
+**Warning**
+
+In Isaac Sim 6.0 GA, RTX Radar autotriggers regardless of `omni:sensor:tickRate` attribute. This will be corrected in a future release.
+
+The `tick_rate` parameter (Hz) controls how frequently the sensor renders. A value of `0` (the default) enables autotrigger mode, where the sensor renders every simulation frame. This maps to the `omni:sensor:tickRate` prim attribute.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+import carb
+from isaacsim.sensors.experimental.rtx import Radar
+
+# RTX Radar requires Motion BVH to be enabled.
+settings = carb.settings.get_settings()
+settings.set("/renderer/raytracingMotion/enabled", True)
+settings.set("/renderer/raytracingMotion/enableHydraEngineMasking", True)
+settings.set("/renderer/raytracingMotion/enabledForHydraEngines", "0,1,2,3,4")
+
+# Render at 10 Hz regardless of simulation frame rate.
+radar = Radar(path="/Radar", tick_rate=10.0)
+```
+
+### Auxiliary Output Level
+
+RTX Radar exposes auxiliary data through the `aux_output_level` constructor parameter. Valid values are `"NONE"` (default) and `"BASIC"`. Setting `"BASIC"` enables radial velocity (`rv_ms`) in the GMO output.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+import carb
+from isaacsim.sensors.experimental.rtx import Radar
+
+# RTX Radar requires Motion BVH to be enabled.
+settings = carb.settings.get_settings()
+settings.set("/renderer/raytracingMotion/enabled", True)
+settings.set("/renderer/raytracingMotion/enableHydraEngineMasking", True)
+settings.set("/renderer/raytracingMotion/enabledForHydraEngines", "0,1,2,3,4")
+
+radar = Radar(path="/Radar", aux_output_level="BASIC")
+```
+
+See [Auxiliary Output Level and the GenericModelOutput RenderVar](Sensors.md) for the full attribute-flow explanation and the migration from the removed `omni:sensor:WpmDmat:auxOutputType` attribute, and [Known issue: last-attach-wins propagation of GMO channels](Sensors.md) for a known issue when multiple RTX sensors with different auxiliary levels share a stage. See [RTX Sensor Annotators](Sensors.md) for the per-level field listing.
 
 ## How to Collect Data from an RTX Radar
 
-The recommended method for collecting data from an RTX Radar is to use Replicator Annotators, similar to RTX Lidar.
+The recommended method for collecting data from an RTX Radar is to use the `RadarSensor` runtime class, which wraps a `Radar` authoring object and manages Replicator Annotators, similar to `LidarSensor`.
 
-The `IsaacExtractRTXSensorPointCloudNoAccumulator` annotator works with both `OmniLidar` and `OmniRadar` prims,
-extracting point cloud data from the `GenericModelOutput` buffer every frame.
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
-Refer to [RTX Sensor Annotators](Sensors.md) for the full list of available annotators.
+```python
+import carb
+from isaacsim.sensors.experimental.rtx import Radar, RadarSensor, parse_generic_model_output_data
+
+# RTX Radar requires Motion BVH to be enabled.
+settings = carb.settings.get_settings()
+settings.set("/renderer/raytracingMotion/enabled", True)
+settings.set("/renderer/raytracingMotion/enableHydraEngineMasking", True)
+settings.set("/renderer/raytracingMotion/enabledForHydraEngines", "0,1,2,3,4")
+
+radar = Radar(path="/Radar")
+
+sensor = RadarSensor(radar, annotators=["generic-model-output"])
+data, info = sensor.get_data("generic-model-output")
+gmo = parse_generic_model_output_data(data)
+```
+
+Refer to [RTX Sensor Annotators](Sensors.md) for the full list of available lower-level annotators.
 
 ## Visualizing RTX Radar Output
 
@@ -1243,76 +1728,247 @@ Refer to [RTX Sensor Annotators](Sensors.md) for the full list of available anno
 
 The [Debug Draw Extension](Debugging_Profiling.md) can be used to visualize RTX Radar point cloud output in the viewport.
 
-The standalone example `rtx_radar.py` demonstrates using Debug Draw to visualize RTX Radar output:
+The standalone example `create_radar_basic.py` demonstrates using Debug Draw to visualize RTX Radar output:
 
-```python
-./python.sh standalone_examples/api/isaacsim.util.debug_draw/rtx_radar.py
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_radar_basic.py
 ```
 
-For more information on Debug Draw APIs, see [Debug Drawing Extension API](Debugging_Profiling.md) and [Util Snippets](Python_Scripting_and_Tutorials.md).
+For more information on Debug Draw APIs, refer to [Debug Drawing Extension API](Debugging_Profiling.md) and [Util Snippets](Python_Scripting_and_Tutorials.md).
+
+**Coloring points by radial velocity (Doppler)**
+
+Radar points can be colored by radial velocity in real time using the same `register_scalar_colored_point_cloud_writer` helper used for Lidar. Motion BVH must be enabled so the Radar can estimate Doppler:
+
+```bash
+./python.sh standalone_examples/api/isaacsim.util.debug_draw/test_radar_point_cloud_coloring.py
+```
+
+See [Point Cloud Export, Import, and Coloring](Debugging_Profiling.md) for the complete point cloud color workflow.
 
 ### Doppler Effects
 
-Important
+**Important**
 
-Motion BVH must be enabled for the Doppler effect to be modeled correctly in RTX Radar simulations.
-See [How to Enable Motion BVH](Sensors.md) for instructions on enabling Motion BVH.
+Motion BVH must be enabled for the Doppler effect to be modeled correctly in RTX Radar simulations. Refer to [How to Enable Motion BVH](Sensors.md) for instructions on enabling Motion BVH.
 
 ## Sensor Materials
 
-The material system for RTX Radar allows content creators to assign sensor material types to partial material prim names on a USD stage. Radar return behavior depends on material properties (for example, emissivity, reflectivity),
-as described below.
-
-- RTX Sensor Non-Visual Materials
+The material system for RTX Radar allows content creators to assign sensor material types to partial material prim names on a USD stage. Radar return behavior depends on material properties (for example, emissivity, reflectivity), as described in [RTX Sensor Non-Visual Materials](Sensors.md).
 
 ## Standalone Examples
 
-For examples of creating RTX Radar refer to the examples:
+For examples of creating and collecting data from RTX Radar, refer to the following:
 
-```python
-./python.sh standalone_examples/api/isaacsim.util.debug_draw/rtx_radar.py
+**Basic Creation and Visualization**
+
+```bash
+# Basic Radar creation with debug draw visualization
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_radar_basic.py
 ```
 
-Note
+**Point Cloud Coloring**
+
+```bash
+# Color a live Radar point cloud by radial velocity (Doppler)
+./python.sh standalone_examples/api/isaacsim.util.debug_draw/test_radar_point_cloud_coloring.py
+```
+
+**Data Collection and Inspection**
+
+```bash
+# Inspect Radar GenericModelOutput (GMO) data
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/inspect_radar_gmo.py
+```
+
+**ROS 2 Integration**
+
+For publishing RTX Radar data to ROS 2 as PointCloud2 messages, see the [RTX Radar Sensors](ROS_2.md) tutorial.
+
+**Note**
 
 Refer to the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
 ---
 
-# RTX Sensor Annotators
+<!-- page: sensors/isaacsim_sensors_rtx_acoustic | RTX Acoustic Sensor -->
 
-The `isaacsim.sensors.rtx` extension uses Omniverse Replicator to provide Annotators for RTX Lidar and Radar data collection.
-Annotators can be attached to render products, attached to `OmniSensor` prims (for example, `OmniLidar` or `OmniRadar`); for example,
-when run in the *Script Editor*, the following snippet creates an `OmniLidar` prim at `/lidar`, a render product for the sensor,
-and attaches an `IsaacExtractRTXSensorPointCloudNoAccumulator` annotator to the render product.
+# RTX Acoustic Sensor
+
+Tool Reference
+
+RTX Acoustic sensors simulate ultrasonic wave propagation at render time on the GPU with RTX hardware. Their results are written to the `GenericModelOutput` AOV, similar to RTX Lidar and Radar sensors.
+
+## Overview
+
+RTX Acoustic sensors are rendered using `OmniAcoustic` prims, with the `OmniSensorGenericAcousticWpmAPI` schema applied. After attaching a render product to the `OmniAcoustic` prim, and setting the `GenericModelOutput` AOV on the render product, the RTXSensor renderer writes acoustic simulation results to the AOV.
+
+For complete documentation on all acoustic schema attributes and the underlying Wave Propagation Model (WPM), see the [Omniverse Acoustic Extension documentation](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.acoustic/3.0.0/acoustic_extension.html).
+
+**Note**
+
+Earlier releases referred to this sensor as the “Ultrasonic” sensor (or “USS”). The Omniverse plugin has been renamed to “Acoustic”; if you previously used `omni.kit.commands.execute("IsaacSensorCreateRtxUltrasonic", ...)` in `isaacsim.sensors.rtx`, see [RTX Sensors](Release_Notes.md) for the migration to `Acoustic` / `AcousticSensor`.
+
+Unlike Lidar and Radar sensors, acoustic sensors do not produce a 3D point cloud. Instead, they produce **signal ways** — amplitude samples for each transmitter–receiver pair on each channel. The `GenericModelOutput` element fields have the following meaning for acoustic sensors:
+
+| Field | Meaning |
+| --- | --- |
+| `x` | Transmitter sensor mount ID |
+| `y` | Receiver sensor mount ID |
+| `z` | Channel ID |
+| `scalar` | Amplitude sample value |
+
+### Sensor Mounts and Receiver Groups
+
+Acoustic sensors use **multi-apply schemas** to define sensor mounts and receiver groups:
+
+- **Sensor mounts** (`OmniSensorWpmAcousticSensorMountAPI`) define the physical positions and orientations of transducers (transmitters and receivers). Each mount is an instance with a unique name (for example, `m001`, `m002`).
+- **Receiver groups** (`OmniSensorWpmAcousticRxGroupAPI`) define logical groupings of receivers by specifying which mount indices belong to the group. Each group is an instance with a unique name (for example, `g001`).
+
+These schemas are applied automatically when the corresponding attribute prefixes are provided in the `attributes` dictionary.
+
+## How to Create an RTX Acoustic Sensor
+
+The `isaacsim.sensors.experimental.rtx` extension provides the `Acoustic` class for creating RTX Acoustic sensors. An equivalent menu entry is also registered by the `isaacsim.sensors.rtx.ui` extension for UI-driven creation.
+
+### Create an RTX Acoustic Sensor From the Create Menu
+
+To create a generic RTX Acoustic sensor from the Isaac Sim UI:
+
+- **Main menu**: *Create > Sensors > RTX Acoustic > NVIDIA > Generic RTX Acoustic*
+- **Viewport context menu** (right-click in the viewport): *Create > Isaac > Sensors > RTX Acoustic > NVIDIA > Generic RTX Acoustic*
+
+Both entries create an `OmniAcoustic` prim with the `OmniSensorGenericAcousticWpmAPI` schema applied, at the next available path. If a prim is selected at creation time, the new sensor is parented under the selected prim; otherwise it is created at the stage root.
+
+The menu entry creates a bare prim with no sensor mounts or receiver groups configured. To author the multi-apply schemas (`OmniSensorWpmAcousticSensorMountAPI`, `OmniSensorWpmAcousticRxGroupAPI`) and tune attributes such as `omni:sensor:WpmAcoustic:centerFrequency`, either edit the prim in the property panel after creation, or use the `Acoustic` class for programmatic setup as shown below.
+
+The RTX Acoustic submenu also auto-populates additional vendor entries from the `SUPPORTED_ACOUSTIC_CONFIGS` dict in `isaacsim.sensors.experimental.rtx`, so OEM acoustic asset USDs registered there appear in the menu automatically.
+
+### Create an RTX Acoustic Sensor Using the `Acoustic` Class
+
+The `Acoustic` class creates or wraps an `OmniAcoustic` prim with the appropriate schemas applied.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
 ```python
-import omni
-import omni.replicator.core as rep
-from pxr import Gf
+import numpy as np
+from isaacsim.sensors.experimental.rtx import Acoustic
 
-# Create an OmniLidar prim at prim path /lidar
-_, sensor = omni.kit.commands.execute(
-    "IsaacSensorCreateRtxLidar",
-    translation=Gf.Vec3d(0.0, 0.0, 0.0),
-    orientation=Gf.Quatd(1.0, 0.0, 0.0, 0.0),
-    path="/lidar",
+# Create an RTX Acoustic sensor with a center frequency and two sensor mounts.
+acoustic = Acoustic(
+    path="/World/acoustic",
+    tick_rate=20.0,
+    translations=np.array([0.0, 0.0, 1.0]),
+    attributes={
+        "omni:sensor:WpmAcoustic:centerFrequency": 40000.0,
+        # Sensor mount positions (transmitter/receiver locations)
+        "omni:sensor:WpmAcoustic:sensorMount:m001:position": (0.0, 0.0, 0.0),
+        "omni:sensor:WpmAcoustic:sensorMount:m002:position": (0.1, 0.0, 0.0),
+        # Receiver group combining both mounts
+        "omni:sensor:WpmAcoustic:rxGroup:g001:receiverIndices": [0, 1],
+    },
 )
-
-# Create a render product for the sensor.
-render_product = rep.create.render_product(sensor.GetPath(), resolution=(1024, 1024))
-
-# Create an annotator
-annotator = rep.AnnotatorRegistry.get_annotator("IsaacExtractRTXSensorPointCloudNoAccumulator")
-
-# Attach the render product after the annotator is initialized.
-annotator.attach([render_product.path])
 ```
 
-Alternatively, the `LidarRtx` class offers a single API for attaching any annotator to an `OmniLidar` prim
-and collecting data. For example, in a standalone Python workflow, the following snippet creates an `OmniLidar` prim at `/lidar`,
-creates a render product for the sensor, and attaches an `IsaacExtractRTXSensorPointCloudNoAccumulator` annotator to it, then collects
-data from the annotator on each simulation frame. Note that this snippet will not run in the script editor window.
+The snippet above creates an `OmniAcoustic` prim at `/World/acoustic` with:
+
+- A center frequency of 40,000 Hz (ultrasonic)
+- Two sensor mounts at positions `(0, 0, 0)` and `(0.1, 0, 0)`
+- A receiver group combining both mounts
+
+**Note**
+
+`Acoustic.create()` accepts `config` (from `isaacsim.sensors.experimental.rtx.SUPPORTED_ACOUSTIC_CONFIGS`) or `usd_path` (mutually exclusive), plus `attributes` for prim-attribute overrides — including the multi-apply `OmniSensorWpmAcousticSensorMountAPI` / `OmniSensorWpmAcousticRxGroupAPI` / `OmniSensorWpmAcousticFiringSeqAPI` schema attributes — and the plural transform arrays (`positions=[[...]]` / `translations=[[...]]` / `orientations=[[...]]` / `scales=[[...]]`; `N=1`). Additional USD schemas via `schemas=[...]` are accepted by the `Acoustic(...)` constructor — pass them through `Acoustic(...)` directly if you need them, since `Acoustic.create()` does not currently forward `schemas`.
+
+### Tick Rate
+
+**Warning**
+
+In Isaac Sim 6.0 GA, RTX Acoustic autotriggers regardless of `omni:sensor:tickRate` attribute. This will be corrected in a future release.
+
+The `tick_rate` parameter (Hz) controls how frequently the sensor renders. A value of `0` (the default) enables autotrigger mode, where the sensor renders every simulation frame. This maps to the `omni:sensor:tickRate` prim attribute.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Acoustic
+
+# Render at 10 Hz regardless of simulation frame rate.
+acoustic = Acoustic.create("/World/Acoustic", tick_rate=10.0)
+```
+
+### Auxiliary Output Level
+
+RTX Acoustic exposes auxiliary data through the `aux_output_level` constructor parameter. Valid values are `"NONE"` (default) and `"BASIC"`.
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Acoustic
+
+acoustic = Acoustic.create("/World/Acoustic", aux_output_level="BASIC")
+```
+
+See [Auxiliary Output Level and the GenericModelOutput RenderVar](Sensors.md) for the full attribute-flow explanation and the migration from the removed per-modality `auxOutputType` attribute, and [Known issue: last-attach-wins propagation of GMO channels](Sensors.md) for a known issue when multiple RTX sensors with different auxiliary levels share a stage. See [RTX Sensor Annotators](Sensors.md) for the per-level field listing.
+
+## How to Collect Data from an RTX Acoustic Sensor
+
+Use the `AcousticSensor` runtime class to attach annotators and retrieve data:
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+from isaacsim.sensors.experimental.rtx import Acoustic, AcousticSensor, parse_generic_model_output_data
+
+acoustic = Acoustic.create("/World/Acoustic")
+
+sensor = AcousticSensor(acoustic, annotators=["generic-model-output"])
+data, info = sensor.get_data("generic-model-output")
+gmo = parse_generic_model_output_data(data)
+
+# gmo.x      -> transmitter mount IDs
+# gmo.y      -> receiver mount IDs
+# gmo.z      -> channel IDs
+# gmo.scalar -> amplitude values
+```
+
+Refer to [Reading Data from the GenericModelOutput Buffer](Sensors.md) for more details on the `GenericModelOutput` buffer.
+
+## Standalone Examples
+
+**Basic Creation**
+
+```bash
+# Create an acoustic sensor with two mounts and a receiver group
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/create_acoustic_basic.py
+```
+
+**Data Inspection**
+
+```bash
+# Inspect acoustic GenericModelOutput data and signal ways
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/inspect_acoustic_gmo.py
+```
+
+**Note**
+
+Refer to the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
+
+---
+
+<!-- page: sensors/isaacsim_sensors_rtx_annotators | RTX Sensor Annotators -->
+
+# RTX Sensor Annotators
+
+Tool Reference
+
+The `isaacsim.sensors.experimental.rtx` and `isaacsim.sensors.rtx.nodes` extensions use Omniverse Replicator to provide Annotators for RTX Lidar and Radar data collection.
+
+The recommended approach is to use the `LidarSensor` or `RadarSensor` classes, which manage annotators and render products automatically:
+
+**Note**
+
+This snippet will not run in the script editor window.
 
 ```python
 from isaacsim import SimulationApp
@@ -1321,33 +1977,30 @@ kit = SimulationApp()
 
 import numpy as np
 import omni
-from isaacsim.sensors.rtx import LidarRtx
+from isaacsim.sensors.experimental.rtx import Lidar, LidarSensor, parse_generic_model_output_data
 
-# Create the RTX Lidar with the specified attributes.
-sensor = LidarRtx(
-    prim_path="/lidar",
-    translation=np.array([0.0, 0.0, 1.0]),
-    orientation=np.array([1.0, 0.0, 0.0, 0.0]),
-    config_file_name="Example_Rotary",
+# Create the RTX Lidar.
+lidar = Lidar.create(
+    path="/World/lidar",
+    config="Example_Rotary",
+    translations=np.array([0.0, 0.0, 1.0]),
+    orientations=np.array([1.0, 0.0, 0.0, 0.0]),
 )
 
-# Initialize the LidarRtx object, which creates a render product for the sensor.
-sensor.initialize()
+# Create a LidarSensor to attach annotators and retrieve data.
+sensor = LidarSensor(lidar, annotators=["generic-model-output"])
 
-# Attach an annotator to the sensor.
-sensor.attach_annotator("IsaacExtractRTXSensorPointCloudNoAccumulator")
-
-# Play the timeline to initialize the OmniGraph associated with the annotator and render product,
-# and begin collecting data.
+# Play the timeline to begin collecting data.
 timeline = omni.timeline.get_timeline_interface()
 timeline.play()
 
-# Collect data from the annotator on each simulation frame.
+# Collect data from the sensor on each simulation frame.
 for _ in range(100):
-    # Step the simulation
     kit.update()
-    # Print data collected by each annotator attached to the sensor as a Python dict
-    print(sensor.get_current_frame())
+    data, info = sensor.get_data("generic-model-output")
+    if data is not None:
+        gmo = parse_generic_model_output_data(data)
+        print(f"Points: {gmo.numElements}")
 
 timeline.stop()
 kit.close()
@@ -1355,54 +2008,161 @@ kit.close()
 
 ## Time Behavior of RTX Sensor Annotators
 
-Warning
+**Warning**
 
-RTX Sensor Annotators rely on the simulation timeline to collect data. If the timeline is not playing (e.g. if the simulation is paused or stopped), the annotators will not collect data.
+RTX Sensor Annotators rely on the simulation timeline to collect data. If the timeline is not playing (for example, if the simulation is paused or stopped), the annotators will not collect data.
 
-The `GenericModelOutput` AOV produced by RTX Sensors contains an internal timestamp, which increases monotonically starting when `App Ready` appears in the simulation logs. This timestamp is
-independent of the animation timeline (`omni.timeline`), so the sensor timestamp will continue to increase even if the timeline is paused or stopped. This AOV feeds into all other RTX Sensor Annotators.
+The `GenericModelOutput` AOV produced by RTX Sensors contains an internal timestamp. When multi-tick rendering is enabled (default behavior), the timestamp advances every time the sensor ticks, and respects `omni.timeline` Play/Pause/Stop controls since those controls affect the physics simulation, which drives the clock the renderer references. Driving the simulation via `omni.kit.app.get_app().update()`, `omni.kit.app.get_app().next_update_async()`, `omni.replicator.core.orchestrator.step()`, or `omni.replicator.core.orchestrator.step_async()` is supported and should result in expected timestamp behavior.
 
-If the user pauses the timeline, then resumes, timestamps in the `GenericModelOutput` point cloud (eg. the `timestamp` field of `IsaacCreateRTXLidarScanBuffer` below) may be discontinuous. This also means the simulation must be
-stepped using `omni.kit.app.get_app().update` or `omni.kit.app.get_app().next_update_async()` rather than `omni.replicator.core.orchestrator.step()` or `omni.replicator.core.orchestrator.step_async()`
-when collecting data using these Annotators.
+When multi-tick rendering is disabled, the timestamp increases monotonically starting when `App Ready` appears in the simulation logs. This timestamp is independent of the animation timeline (`omni.timeline`), so the sensor timestamp will continue to increase even if the timeline is paused or stopped. This AOV feeds into all other RTX Sensor Annotators. If the user pauses the timeline, then resumes, timestamps in the `GenericModelOutput` point cloud (for example, the `timestamp` field of `IsaacCreateRTXLidarScanBuffer` below) may be discontinuous. This also means the simulation must be stepped using `omni.kit.app.get_app().update` or `omni.kit.app.get_app().next_update_async()` rather than `omni.replicator.core.orchestrator.step()` or `omni.replicator.core.orchestrator.step_async()` when collecting data using these Annotators.
 
-Note
+**Note**
 
-Isaac Sim APIs for controlling the simulation state use the former two methods rather than the latter two.
+The `omni.replicator.core.orchestrator.step()` / `step_async()` methods are preferred when driving the simulation, to guarantee that any Writers attached to OmniSensor prims trigger correctly.
 
 ## Annotators
 
-Each `isaacsim.sensors.rtx` Annotator is associated with a specific `isaacsim.sensors.rtx` OmniGraph node, which is linked
-in that Annotator’s subsection below. The inputs and outputs of the Annotator are the same as the inputs and outputs of the
-corresponding OmniGraph node.
+### IsaacExtractRTXSensorPointCloud
 
-Note
+The `IsaacExtractRTXSensorPointCloud` Annotator extracts the `GenericModelOutput` buffer’s point cloud data into a Cartesian (x, y, z) buffer every frame. It is provided by the `isaacsim.sensors.rtx.nodes` extension.
 
-In Isaac Sim 5.0, several existing `isaacsim.sensors.rtx` annotators were removed in favor of simpler
-annotators that can handle output from the new `OmniLidar` or `OmniRadar` prims, in addition to the
-deprecated `Camera`-prim-based workflows. See [Deprecated Annotators](#rtx-sensor-deprecated-annotators) for details.
+This annotator works with both `OmniLidar` (RTX Lidar) and `OmniRadar` (RTX Radar) prims. It performs spherical-to-Cartesian conversion when the `GenericModelOutput` buffer contains spherical coordinates, and outputs a sensor-to-world transform matrix.
 
-If the Lidar rotation rate is slower than the frame rate, data from Annotators for accumulated Lidar scans will contain returns from multiple frames. If the Lidar prim moves between frames, or objects
-move in the scene, the buffer might contain returns from before the Lidar or objects moved, causing points to appear as though they are “dragging” behind objects when
-viewed with the `DebugDrawPointCloud` or `DebugDrawPointCloudBuffer` writers.
+The `RtxSensorDebugDrawPointCloud` Replicator Writer (also from `isaacsim.sensors.rtx.nodes`) can be used to visualize the point cloud in the viewport.
 
-`isaacsim.sensors.rtx` annotators rely on the `GenericModelOutput` AOV from the `OmniLidar` prim being
-provided on device. If `--/app/sensors/nv/lidar/outputBufferOnGPU` or `--/app/sensors/nv/radar/outputBufferOnGPU` is
-set to `false`, the annotators will not function correctly.
+**Using with the runtime sensor classes**
 
-### IsaacCreateRTXLidarScanBuffer
+When `isaacsim.sensors.rtx.nodes` is enabled, a writer named `"draw-point-cloud"` becomes available on `LidarSensor`, `RadarSensor`, and `AcousticSensor`. Pass `writers=["draw-point-cloud"]` to attach the debug draw writer:
 
-The `IsaacCreateRTXLidarScanBuffer` Annotator accumulates frames of data from an `OmniLidar` prim into a single scan,
-and provides the accumulated scan data as outputs. It is associated with the [IsaacCreateRTXLidarScanBuffer](../py/source/extensions/isaacsim.sensors.rtx/docs/ogn/OgnIsaacCreateRTXLidarScanBuffer.html) node.
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
-Warning
+```python
+import omni.kit.app
+from isaacsim.sensors.experimental.rtx import Lidar, LidarSensor
+
+# The "draw-point-cloud" writer is registered by isaacsim.sensors.rtx.nodes.
+# Make sure that extension is enabled before constructing the sensor.
+omni.kit.app.get_app().get_extension_manager().set_extension_enabled_immediate("isaacsim.sensors.rtx.nodes", True)
+
+# Create the underlying lidar prim that the sensor will wrap.
+Lidar.create("/World/lidar", config="Example_Rotary")
+
+sensor = LidarSensor("/World/lidar", annotators=[], writers=["draw-point-cloud"])
+```
+
+**Using with RTX Radar**
+
+The annotator works identically with `OmniRadar` prims. Remember that Motion BVH must be enabled for RTX Radar:
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+import carb
+import numpy as np
+import omni.kit.app
+import omni.replicator.core as rep
+from isaacsim.sensors.experimental.rtx import Radar
+
+# RTX Radar requires Motion BVH to be enabled.
+settings = carb.settings.get_settings()
+settings.set("/renderer/raytracingMotion/enabled", True)
+settings.set("/renderer/raytracingMotion/enableHydraEngineMasking", True)
+settings.set("/renderer/raytracingMotion/enabledForHydraEngines", "0,1,2,3,4")
+
+# The debug draw writer is registered by isaacsim.sensors.rtx.nodes.
+omni.kit.app.get_app().get_extension_manager().set_extension_enabled_immediate("isaacsim.sensors.rtx.nodes", True)
+
+radar = Radar(path="/Radar", tick_rate=20, translations=np.array([0, 0, 1.0]))
+render_product = rep.create.render_product(radar.paths[0], resolution=(1, 1))
+
+writer = rep.writers.get("RtxSensorDebugDrawPointCloud")
+writer.initialize(size=0.2, color=[1.0, 0.3, 0.1, 1.0])  # orange, larger points
+writer.attach([render_product.path])
+```
+
+**Auxiliary data**
+
+When using the `LidarSensor` or `RadarSensor` classes, auxiliary data (intensity, emitter IDs, material IDs, etc.) is available directly through the `GenericModelOutput` buffer via `parse_generic_model_output_data`. The `_replicator:rendervar:GenericModelOutput:channels` attribute on the sensor prim controls which auxiliary fields are populated:
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
+
+```python
+import numpy as np
+from isaacsim.sensors.experimental.rtx import Lidar, LidarSensor
+
+# Set aux_output_level to BASIC (or higher) to enable emitterId and other auxiliary fields.
+lidar = Lidar.create(
+    path="/World/lidar",
+    config="Example_Rotary",
+    aux_output_level="BASIC",
+    translations=np.array([0.0, 0.0, 1.0]),
+    orientations=np.array([1.0, 0.0, 0.0, 0.0]),
+)
+
+# Create a LidarSensor with the generic-model-output annotator.
+# Auxiliary fields are included in the GenericModelOutput buffer based on the aux_output_level.
+sensor = LidarSensor(lidar, annotators=["generic-model-output"])
+```
+
+## Reading Data from the `GenericModelOutput` Buffer
+
+Deprecated since version 5.0: Isaac Sim 4.5 included the `OgnIsaacReadRTXLidarData` node, which provided an example of reading data from the `GenericModelOutput` buffer in Python. This node was removed in Isaac Sim 5.0 and is replaced by the `parse_generic_model_output_data`, `parse_object_ids`, and `parse_stable_id_map_data` utilities (re-exported from `isaacsim.sensors.experimental.rtx`) described below.
+
+The `isaacsim.sensors.experimental.rtx.generic_model_output` Python module provides APIs for inspecting the `GenericModelOutput` buffer, generated by the `GenericModelOutput` annotator. The `parse_generic_model_output_data` utility function from `isaacsim.sensors.experimental.rtx` provides a convenient way to parse annotator output.
+
+For more information on the `GenericModelOutput` buffer, see [the API documentation.](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/docs/source/generic_model_output/generic_model_output.html).
+
+For an example of reading data from the `GenericModelOutput` buffer from Isaac Sim, checkout the standalone examples:
+
+```bash
+# Lidar GMO inspection
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/inspect_lidar_gmo.py --aux-data-level FULL
+
+# Radar GMO inspection
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/inspect_radar_gmo.py
+```
+
+### Semantic Segmentation with RTX Sensor using Object IDs
+
+The `GenericModelOutput` struct includes an `objId` field containing per-return object identifiers.
+
+The data is provided as a `numpy` array of `dtype` `np.uint8`, and is only populated if `--/rtx-transient/stableIds/enabled=true` is set. This data is meant to be interpreted as a sequence of 128-bit unsigned integers (effectively `stride` 16), which are stable, unique IDs corresponding to unique prim paths in the scene. In other words, the `i`-th 128-bit unsigned integer in the array corresponds to prim generating the `i`-th return from the sensor. This can be used for semantic segmentation of the scene, by mapping the object IDs to prim paths and then retrieving semantic labels from the prims.
+
+The `isaacsim.sensors.experimental.rtx` extension provides two utility functions for resolving object IDs as prim paths.
+
+`parse_stable_id_map_data` resolves the output of the `StableIdMap` AOV (which can be generated from an `OmniLidar` or `OmniRadar` prim) as a Python `dict` mapping stable IDs to prim paths.
+
+`parse_generic_model_output_data` provides access to the `objId` field in the `GenericModelOutput` buffer, which contains 128-bit object IDs.
+
+Refer to `standalone_examples/api/isaacsim.sensors.experimental.rtx/resolve_lidar_object_ids.py` for an example of using these functions to resolve object IDs as prim paths.
+
+**Note**
+
+**Not every returned object ID has a map entry.**
+
+The renderer constructs each 128-bit object ID by combining a per-instance base stable ID with an *upper index* placed in the high 32 bits — the submesh index for mesh geometry, and the per-triangle primitive index for procedural geometry. `StableIdMap` registers per-instance entries (only for instances with a USD prim path) plus per-`GeomSubset` entries when an instance has more than one subset, but it does **not** register per-primitive entries.
+
+As a result, hits on procedural geometry, on submeshes that weren’t expanded into the map, or on renderer-internal instances without a prim path will return object IDs with no map entry. Direct `map[id]` lookups on those IDs raise `KeyError`. Use `map.get(id, "<unknown>")` (as the bundled example does) to handle missing IDs gracefully.
+
+## Deprecated Annotators
+
+Deprecated since version 6.0: The following annotators ship with the deprecated `isaacsim.sensors.rtx` extension and will be removed in a future release: `IsaacCreateRTXLidarScanBuffer`, `IsaacComputeRTXLidarFlatScan`, and `IsaacExtractRTXSensorPointCloudNoAccumulator`.
+
+Use `IsaacExtractRTXSensorPointCloud` from the still-active `isaacsim.sensors.rtx.nodes` extension instead. Most users should consume it indirectly through `LidarSensor` / `RadarSensor` from `isaacsim.sensors.experimental.rtx`, which attach this annotator under the hood. See [RTX Sensors](Release_Notes.md) for the broader migration story.
+
+### IsaacCreateRTXLidarScanBuffer *(deprecated)*
+
+The `IsaacCreateRTXLidarScanBuffer` Annotator accumulates frames of data from an `OmniLidar` prim into a single scan, and provides the accumulated scan data as outputs. It is associated with the [IsaacCreateRTXLidarScanBuffer](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.rtx/docs/ogn/OgnIsaacCreateRTXLidarScanBuffer.html) node.
+
+**Warning**
 
 The `IsaacCreateRTXLidarScanBuffer` Annotator only works with `OmniLidar` prims (RTX Lidar). It does not work with `OmniRadar` prims (RTX Radar).
 
-By default the node outputs a 3D Cartesian point cloud, and
-can optionally output the following data if the user sets the corresponding input flag to `True` when initializing the Annotator.
+By default the node outputs a 3D Cartesian point cloud, and can optionally output the following data if the user sets the corresponding input flag to `True` when initializing the Annotator.
 
 If creating the Annotator directly using the Replicator API, this can be done as follows:
+
+Run this snippet in the **Script Editor** (**Window > Script Editor**).
 
 ```python
 import omni.replicator.core as rep
@@ -1413,25 +2173,7 @@ annotator = rep.AnnotatorRegistry.get_annotator("IsaacCreateRTXLidarScanBuffer")
 annotator.initialize(outputTimestamp=True, outputMaterialId=True)
 ```
 
-If creating the Annotator through the `LidarRtx` class, this can be done as follows:
-
-```python
-import numpy as np
-import omni
-from isaacsim.sensors.rtx import LidarRtx
-
-sensor = LidarRtx(
-    prim_path="/lidar",
-    translation=np.array([0.0, 0.0, 1.0]),
-    orientation=np.array([1.0, 0.0, 0.0, 0.0]),
-    config_file_name="Example_Rotary",
-)
-sensor.initialize()
-# Initialize the specified Annotator with the flags as keyword arguments, then attach it to the render product.
-sensor.attach_annotator("IsaacCreateRTXLidarScanBuffer", outputTimestamp=True, outputMaterialId=True)
-```
-
-The node outputs data as pointers to buffers and the table below specifies the data type of each buffer.
+The node outputs data as pointers to buffers and the table below specifies the data type of each buffer, as well as any attributes to set on the `OmniLidar` prim or carb settings that are required for the desired output(s). If the user does not set the required attributes or carb settings, the annotator will print a warning and will not output the desired data.
 
 | Output | Type | Description | Notes |
 | --- | --- | --- | --- |
@@ -1441,101 +2183,367 @@ The node outputs data as pointers to buffers and the table below specifies the d
 | `distance` | `float` | Range of each return, in world units (by default, meters). | Provided if `outputDistance` is set to `true`. |
 | `intensity` | `float` | Intensity of each return, normalized as described [here](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.lidar/latest/lidar_extension.html#intensity-defining-attributes). | Provided if `outputIntensity` is set to `true`. |
 | `timestamp` | `uint64` | Timestamp of each return, in nanoseconds since the start of the simulation. | Provided if `outputTimestamp` is set to `true`. |
-| `emitterId` | `uint32` | ID of the emitter that emitted the return. | Provided if `outputEmitterId` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `BASIC` (or higher) on the `OmniLidar` prim. |
-| `channelId` | `uint32` | ID of the channel the return was generated on. | Provided if `outputChannelId` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `BASIC` (or higher) on the `OmniLidar` prim. |
-| `materialId` | `uint32` | ID of the material of the object that generated the return. | Provided if `outputMaterialId` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `EXTRA` (or higher) on the `OmniLidar` prim. Refer to [RTX Sensor Non-Visual Materials](Sensors.md) for more details on how material IDs are computed. |
-| `tickId` | `uint32` | ID of the tick the return was generated on. | Provided if `outputTickId` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `BASIC` (or higher) on the `OmniLidar` prim. |
-| `hitNormal` | `float3` | Normal to the surface of the object that generated the return. | Provided if `outputHitNormal` is set to `true`, `omni:sensor:Core:auxOutputType` is set to `FULL` on the `OmniLidar` prim, and `--/app/sensors/nv/lidar/publishNormals=true` is set. |
-| `velocity` | `float3` | Velocity of the object that generated the return. | Provided if `outputVelocity` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `FULL` on the `OmniLidar` prim. |
-| `objectId` | `uint8` | ID of the object that generated the return. | Provided if `outputObjectId` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `EXTRA` (or higher) on the `OmniLidar` prim, and `--/rtx-transient/stableIds/enabled=true` is set. Object ID is a stable, unique 128-bit unsigned integer mapping to the prim path of the object that generated the corresponding return. See [Semantic Segmentation with RTX Sensor using Object IDs](#rtx-sensor-resolving-object-ids) for more details. |
-| `echoId` | `uint8` | Indicates which echo the return represents in a multi-echo Lidar configuration. | Provided if `outputEchoId` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `BASIC` (or higher) on the `OmniLidar` prim. |
-| `tickState` | `uint8` | Indicates the state of the tick the return was generated on. | Provided if `outputTickState` is set to `true`, and `omni:sensor:Core:auxOutputType` is set to `BASIC` (or higher) on the `OmniLidar` prim. |
+| `emitterId` | `uint32` | ID of the emitter that emitted the return. | Provided if `outputEmitterId` is set to `true`, and the OmniLidar’s `aux_output_level` is `BASIC` (or higher). |
+| `channelId` | `uint32` | ID of the channel the return was generated on. | Provided if `outputChannelId` is set to `true`, and the OmniLidar’s `aux_output_level` is `BASIC` (or higher). |
+| `materialId` | `uint32` | ID of the material of the object that generated the return. | Provided if `outputMaterialId` is set to `true`, and the OmniLidar’s `aux_output_level` is `EXTRA` (or higher). Refer to [RTX Sensor Non-Visual Materials](Sensors.md) for more details on how material IDs are computed. |
+| `tickId` | `uint32` | ID of the tick the return was generated on. | Provided if `outputTickId` is set to `true`, and the OmniLidar’s `aux_output_level` is `BASIC` (or higher). |
+| `hitNormal` | `float3` | Normal to the surface of the object that generated the return. | Provided if `outputHitNormal` is set to `true`, the OmniLidar’s `aux_output_level` is `FULL`, and `--/app/sensors/nv/lidar/publishNormals=true` is set. |
+| `velocity` | `float3` | Velocity of the object that generated the return. | Provided if `outputVelocity` is set to `true`, and the OmniLidar’s `aux_output_level` is `FULL`. |
+| `objectId` | `uint8` | ID of the object that generated the return. | Provided if `outputObjectId` is set to `true`, the OmniLidar’s `aux_output_level` is `EXTRA` (or higher), and `--/rtx-transient/stableIds/enabled=true` is set. Object ID is a stable, unique 128-bit unsigned integer mapping to the prim path of the object that generated the corresponding return. See [Semantic Segmentation with RTX Sensor using Object IDs](Sensors.md) for more details. |
+| `echoId` | `uint8` | Indicates which echo the return represents in a multi-echo Lidar configuration. | Provided if `outputEchoId` is set to `true`, and the OmniLidar’s `aux_output_level` is `BASIC` (or higher). |
+| `tickState` | `uint8` | Indicates the state of the tick the return was generated on. | Provided if `outputTickState` is set to `true`, and the OmniLidar’s `aux_output_level` is `BASIC` (or higher). |
 
-Warning
+**Note**
+
+`aux_output_level` is a constructor parameter on `isaacsim.sensors.experimental.rtx.Lidar` that authors `_replicator:rendervar:GenericModelOutput:channels` on the prim. See [Auxiliary Output Level and the GenericModelOutput RenderVar](Sensors.md) for the attribute-flow explanation and how to set the channels attribute via the UI.
+
+**Warning**
+
+`echoId` is always `0` in Isaac Sim 6.0 and 6.1, for every Lidar profile. A fix is planned for a later release. See [Known issue: RTX Lidar echoId is always zero](Sensors.md).
+
+**Warning**
 
 Enabling nonzero `normal` output by setting `--/app/sensors/nv/lidar/publishNormals=true` will increase VRAM usage and might negatively impact performance.
 
-### IsaacComputeRTXLidarFlatScan
+### IsaacComputeRTXLidarFlatScan *(deprecated)*
 
-The `IsaacComputeRTXLidarFlatScan` Annotator extracts depth and azimuth data from an accumulated 2D RTX Lidar scan.
-It is associated with the [IsaacComputeRTXLidarFlatScan](../py/source/extensions/isaacsim.sensors.rtx/docs/ogn/OgnIsaacComputeRTXLidarFlatScan.html) node.
+The `IsaacComputeRTXLidarFlatScan` Annotator extracts depth and azimuth data from an accumulated 2D RTX Lidar scan. It is associated with the [IsaacComputeRTXLidarFlatScan](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.rtx/docs/ogn/OgnIsaacComputeRTXLidarFlatScan.html) node.
 
-Warning
+**Warning**
 
 The `IsaacComputeRTXLidarFlatScan` Annotator only works with `OmniLidar` prims (RTX Lidar) configured as 2D lidars, defined as having emitters only at elevation angle zero (0). It does not work with `OmniRadar` prims (RTX Radar) or 3D Lidars.
 
-Even if `--/app/sensors/nv/lidar/outputBufferOnGPU=true` is set, `IsaacComputeRTXLidarFlatScanSimulationTime` output data will be on host memory.
+### IsaacExtractRTXSensorPointCloudNoAccumulator *(deprecated)*
 
-### IsaacExtractRTXSensorPointCloudNoAccumulator
-
-The `IsaacExtractRTXSensorPointCloud` Annotator extracts the `GenericModelOutput` buffer’s point cloud data
-into a Cartesian vector `data` buffer every frame. It is associated with the [IsaacCreateRTXLidarScanBuffer](../py/source/extensions/isaacsim.sensors.rtx/docs/ogn/OgnIsaacCreateRTXLidarScanBuffer.html) node, with `enablePerFrameOutput` set to `true`.
-
-Note
-
-The `IsaacExtractRTXSensorPointCloudNoAccumulator` Annotator works with `OmniLidar` prims (RTX Lidar) and `OmniRadar` prims (RTX Radar).
-
-Note
-
-Isaac Sim 5.0 previously used the `IsaacExtractRTXSensorPointCloud` node for this annotator, but that node was removed
-after performance improvements were made to the `IsaacCreateRTXLidarScanBuffer` node.
-
-## Reading Data from the `GenericModelOutput` Buffer
-
-Note
-
-Isaac Sim 4.5 included the `OgnIsaacReadRTXLidarData` node, which provided an
-example of reading data from the `GenericModelOutput` buffer in Python. This node has been removed
-as of Isaac Sim 5.0 and replaced by the utility module and functions described below.
-
-The `isaacsim.sensors.rtx.generic_model_output` Python module provides APIs for inspecting the
-`GenericModelOutput` buffer, generated by the `GenericModelOutput` annotator.
-
-For more information on the `GenericModelOutput` buffer, see [the API documentation.](../py/docs/source/generic_model_output/generic_model_output.html).
-
-For an example of reading data from the `GenericModelOutput` buffer from Isaac Sim, checkout the
-standalone example located at `standalone_examples/api/isaacsim.sensors.rtx/inspect_lidar_metadata.py`.
-
-### Semantic Segmentation with RTX Sensor using Object IDs
-
-The `GenericModelOutput` struct includes a `objId` field and the `IsaacCreateRTXLidarScanBuffer` node outputs an optional `objectId` output.
-
-In both cases, the data is provided as a `numpy` array of `dtype` `np.uint8`, and is only populated if `--/rtx-transient/stableIds/enabled=true` is set.
-This data is meant to be interpreted as a sequence of 128-bit unsigned integers (effectively `stride` 16), which are stable, unique IDs corresponding to
-unique prim paths in the scene. In other words, the `i`-th 128-bit unsigned integer in the array corresponds to prim generating the `i`-th return from the sensor.
-This can be used for semantic segmentation of the scene, by mapping the object IDs to prim paths and then retrieving semantic labels from the prims.
-
-The `isaacsim.sensors.rtx.LidarRtx` class provides two utility functions for resolving object IDs as prim paths.
-
-First, `LidarRtx.decode_stable_id_mapping` resolves the output of the `StableIdMap` AOV (which can be generated from an `OmniLidar`, `OmniRadar`, or `Camera` prim)
-as a Python `dict` mapping 128-bit unsigned integers to prim paths.
-
-Second, `LidarRtx.get_object_ids` resolves the object ID array output from `GenericModelOutput` or `IsaacCreateRTXLidarScanBuffer` as 128-bit unsigned integers.
-
-Refer to `standalone_examples/api/isaacsim.sensors.rtx/resolve_object_ids_from_gmo.py` for an example of using these functions to resolve object IDs as prim paths.
-
-## Deprecated Annotators
-
-Several annotators have been removed and or replaced by the annotators described above, as of Isaac Sim 5.0.
-
-New annotator outputs are not guaranteed to be the same as the outputs of the deprecated annotators;
-the table below describes affected annotators and how to replace them.
-
-| Deprecated Isaac Sim 4.5 Annotator | Replacement | Details |
-| --- | --- | --- |
-| `IsaacComputeRTXLidarFlatScanSimulationTime` | `IsaacComputeRTXLidarFlatScan` | The new annotator outputs the same data as the old annotator. To get an associated timestamp, use the `IsaacReadSimulationTime` annotator. |
-| `IsaacComputeRTXLidarFlatScanSystemTime` | `IsaacComputeRTXLidarFlatScan` | The new annotator outputs the same data as the old annotator. To get an associated timestamp, use the `IsaacReadSystemTime` annotator. |
-| `RtxSensorCpuIsaacComputeRTXLidarPointCloud` | `IsaacExtractRTXSensorPointCloudNoAccumulator` | The new annotator outputs the same data as the old annotator, excluding `azimuth`, `elevation`, and `range`. These values can be computed from the Cartesian `data` buffer. The new annotator also automatically supports CPU or GPU output based on the `--/app/sensors/nv/lidar/outputBufferOnGPU` and `--/app/sensors/nv/radar/outputBufferOnGPU` settings, rather than Annotator type. |
-| `RtxSensorGpuIsaacComputeRTXLidarPointCloud` | `IsaacExtractRTXSensorPointCloudNoAccumulator` | See above. |
-| `RtxSensorCpuIsaacComputeRTXRadarPointCloud` | `IsaacExtractRTXSensorPointCloudNoAccumulator` | See above. |
-| `RtxSensorGpuIsaacComputeRTXRadarPointCloud` | `IsaacExtractRTXSensorPointCloudNoAccumulator` | See above. |
-| `IsaacReadRTXLidarData` | `isaacsim.sensors.rtx.read_gmo_data` utility. | See [Reading Data from the GenericModelOutput Buffer](#rtx-sensor-reading-gmo-buffer) for details. |
+Per-frame point cloud extraction from the `GenericModelOutput` buffer. Works with `OmniLidar` and `OmniRadar` prims. Replaced by `IsaacExtractRTXSensorPointCloud` from `isaacsim.sensors.rtx.nodes`.
 
 ---
 
+<!-- page: sensors/isaacsim_sensors_rtx_materials | RTX Sensor Non-Visual Materials -->
+
+# RTX Sensor Non-Visual Materials
+
+Tool Reference
+
+The `omni.sensors.nv.materials` extension, documented [here](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.materials/latest/materials_extension.html), provides support for rendering materials, which are visible in non-visual spectra for RTX sensors. These materials are referred to as “non-visual materials”.
+
+As described in the extension documentation, non-visual materials are rendered using USD attributes, and can be specified in the USD file. Isaac Sim includes the `isaacsim.core.experimental.materials.NonVisualMaterial` class to simplify setting these attributes on `Material` prims. The renderer will compute a material ID for each non-visual material, based on the combination of provided attributes. This material ID is provided by the `GenericModelOutput` AOV, and is exposed by multiple Annotators. Refer to [RTX Sensor Annotators](Sensors.md) for more details.
+
+## Specifying Non-Visual Material Attributes
+
+Non-visual material attributes are authored following the [SimReady non-visual materials specification](https://nvidia.github.io/simready-foundation/latest/capabilities/nonvisual_sensors/nonvisual_materials/capability-nonvisual_materials.html), which defines the `omni:simready:nonvisual:base` (`token`), `omni:simready:nonvisual:coating` (`token`), and `omni:simready:nonvisual:attributes` (`token[]`) attributes. The complete set of valid values is listed in the [SimReady non-visual sensor attributes table](https://nvidia.github.io/simready-foundation/latest/capabilities/nonvisual_sensors/nonvisual_materials/nonvisual_attributes_table.html).
+
+For additional details on how these attributes are rendered, refer to the [Omniverse Kit documentation](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.materials/latest/materials_extension.html#materials-coatings-and-attributes).
+
+### User Interface
+
+Attributes may be added to materials from the UI by right-clicking the material in the **Stage** window, then selecting **Add** > **Attribute**. This will open a new window like the one below, enabling you to specify custom non-visual attributes.
+
+After adding the new attribute, it will appear in the material’s properties, at which point it can be populated:
+
+### Python
+
+The `isaacsim.core.experimental.materials.NonVisualMaterial` class provides a Python API to simplify setting non-visual material attributes on `Material` prims. The following standalone example demonstrates how to use this API, and how non-visual material selection affects RTX Lidar return intensities. Examine the source code to learn more.
+
+```bash
+./python.sh standalone_examples/api/isaacsim.sensors.experimental.rtx/apply_nonvisual_materials.py
+```
+
+After running this example, verify that you receive the following:
+
+Observe each cube is colored differently in the visual spectrum. Select the `Non-Visual Material ID` Debug View in the viewport by selecting **RTX - Real-Time** > **Debug View** > **Non-Visual Material ID**. The following image shows the menu selection:
+
+After selecting the Debug View, verify that you receive the following:
+
+The `Non-Visual Material ID` Debug View colors each prim by its `omni:simready:nonvisual:base` attribute, which can be used to identify the material in the scene.
+
+## Mapping Visual Materials to RTX Sensor Non-Visual Materials (Removed)
+
+Deprecated since version 5.1: Mapping visual materials to RTX Sensor non-visual materials via a CSV specification (the `RtxSensorMaterialMap.csv` workflow paired with the `rtx.materialDb.rtSensorNameToIdMap` and `rtx.materialDb.rtSensorMaterialLogs` carb settings) is no longer supported — those settings and the CSV file are now ignored. Specify non-visual materials via USD attributes instead — see [Specifying Non-Visual Material Attributes](Sensors.md) above.
+
+---
+
+<!-- page: sensors/isaacsim_sensors_multitick_rendering | Multi-Tick Rendering -->
+
+# Multi-Tick Rendering
+
+Tool Reference
+
+Multi-tick rendering decouples each sensor’s render rate from the main simulation frame rate. Instead of rendering every sensor every frame, each sensor ticks independently at its own configurable rate. This significantly improves performance in scenes with many sensors by avoiding redundant rendering work.
+
+Multi-tick rendering is **enabled by default** in Isaac Sim 6.0 and later.
+
+On this page
+
+- [Overview](Sensors.md)
+  - [Performance Benefits](Sensors.md)
+- [Configuring Per-Sensor Tick Rates](Sensors.md)
+  - [Using the Isaac Sim Extension API](Sensors.md)
+  - [Using OmniGraph](Sensors.md)
+  - [Tiled cameras tick as one sensor](Sensors.md)
+  - [OmniLidar Tick Rate Must Equal `scanRateBaseHz`](Sensors.md)
+- [Architecture: Timeline, Physics, and the Renderer](Sensors.md)
+  - [The three clocks](Sensors.md)
+  - [Per-frame ordering](Sensors.md)
+  - [Behavior depends on the ratio of `physics_dt` to `loop_dt`](Sensors.md)
+  - [When `useFixedTimeStepping=true` (the full Isaac Sim GUI default)](Sensors.md)
+  - [Practical implications](Sensors.md)
+- [Settings Reference](Sensors.md)
+- [Migration from Previous Releases](Sensors.md)
+  - [General changes](Sensors.md)
+  - [frameSkipCount Deprecation](Sensors.md)
+  - [Multi-tick scheduling migration](Sensors.md)
+- [Known Issues](Sensors.md)
+  - [RTX Radar autotriggers in 6.0 GA](Sensors.md)
+  - [OmniLidar partial-scan fallback](Sensors.md)
+
+## [Overview](Sensors.md)
+
+Before Isaac Sim-6.0, every camera and RTX sensor rendered at the simulation frame rate. With multi-tick rendering enabled, the renderer maintains independent tick counters for each sensor and only renders a sensor when its tick interval has elapsed.
+
+The `omni:sensor:tickRate` attribute on each sensor prim controls the render frequency in Hz. A value of `0` (the default) puts the sensor in *autotrigger* mode, where it renders every frame, as if multi-tick rendering was disabled.
+
+### [Performance Benefits](Sensors.md)
+
+- **Reduced GPU load**: Sensors that do not need to update every frame skip rendering entirely, freeing GPU resources for other sensors or simulation work.
+- **Independent rates**: A stereoscopic depth camera running at 60 Hz no longer forces a 30 Hz RGB camera to also render at the same rate.
+- **Better scaling**: Scenes with many sensors (for example multi-robot fleets) see proportionally larger improvements because each sensor only consumes GPU time when it actually ticks.
+
+## [Configuring Per-Sensor Tick Rates](Sensors.md)
+
+Sensor tick rates are controlled by the `omni::sensor::tickRate` attribute in the `OmniSensorAPI` USD schema, which is applied to Camera and OmniLidar prims. The shipped USD assets in Isaac Sim 6.0 already have this schema applied with appropriate default tick rates.
+
+**Note**
+
+The `OmniSensorAPI` schema is also applied to `OmniRadar` prims, but in Isaac Sim 6.0 GA the RTX Radar renderer ignores `omni:sensor:tickRate` and always autotriggers. See [RTX Radar autotriggers in 6.0 GA](Sensors.md).
+
+### [Using the Isaac Sim Extension API](Sensors.md)
+
+The `isaacsim.sensors.experimental.rtx` extension provides Python APIs for authoring sensor prims and configuring their tick rates. For example, to author an OmniLidar prim at `/World/Lidar` with a tick rate of 10 Hz:
+
+```python
+from isaacsim.sensors.experimental.rtx import Lidar
+
+# Render the Lidar at 10 Hz independently of the simulation frame rate.
+lidar = Lidar(path="/World/Lidar", tick_rate=10.0)
+```
+
+For cameras:
+
+```python
+from isaacsim.sensors.experimental.rtx import RtxCamera
+
+# Render the Camera at 30 Hz independently of the simulation frame rate.
+camera = RtxCamera(path="/World/Camera", tick_rate=30.0)
+```
+
+### [Using OmniGraph](Sensors.md)
+
+When using the ROS2, UCX, or HSB helper OmniGraph nodes, the sensor tick rate is read from the `omni:sensor:tickRate` attribute on the sensor prim. No additional node configuration is needed.
+
+For a worked ROS2 example that scales sensor and graph publish rates with simulation frame rate, see [ROS 2 Setting Publish Rates](ROS_2.md).
+
+### [Tiled cameras tick as one sensor](Sensors.md)
+
+The per-sensor tick scheduler operates on render products, not on individual camera prims. `TiledCameraSensor` packs every camera in the batch into a single tiled render product, so the batch is scheduled as one sensor: all tiles render together at the shared rate, and no tile can be throttled relative to the others.
+
+Set the same `omni:sensor:tickRate` on every camera in a tiled batch, or pass `tick_rate` to the `TiledCameraSensor` constructor to apply one rate to all of them. To render cameras at genuinely different rates, place them in separate sensors so each gets its own render product.
+
+**Warning**
+
+When the batched cameras disagree on `omni:sensor:tickRate`, the **first** camera in the batch sets the rate for the whole render product and the remaining values are ignored. The resulting rate is therefore neither the slowest nor the fastest requested rate — it depends on the resolved camera order. For example, a batch authored as `["/World/cam_0", "/World/cam_1"]` with tick rates `5` and `20` Hz renders at 5 Hz, while the same pair authored as `20` and `5` Hz renders at 20 Hz. `TiledCameraSensor` logs a warning when it detects this.
+
+### [OmniLidar Tick Rate Must Equal `scanRateBaseHz`](Sensors.md)
+
+**Warning**
+
+For `OmniLidar` prims, `omni:sensor:tickRate` **must** be set equal to `omni:sensor:Core:scanRateBaseHz` for scan accumulation and multi-tick rendering to behave correctly.
+
+If the two values differ, the Lidar model falls back to producing **partial scans every frame** instead of accumulating to a full rotation (rotary Lidars) or full azimuth sweep (solid-state Lidars). Downstream pipelines that assume a full scan per tick - including `ROS2 RTX Lidar Helper` `laser_scan` publishers, `IsaacComputeRTXLidarFlatScan`, and any consumer of accumulated `GenericModelOutput` data - silently see truncated output. The renderer does not log an error in this case.
+
+For example, the shipped `Example_Rotary` Lidar config has `scanRateBaseHz = 10`, so the sensor must tick at 10 Hz:
+
+```python
+from isaacsim.sensors.experimental.rtx import Lidar
+
+# Render at 10 Hz regardless of simulation frame rate.
+lidar = Lidar.create("/World/Lidar", config="Example_Rotary", tick_rate=10.0)
+```
+
+The same constraint applies to `Example_Solid_State` and to vendor configs in [RTX Lidar Sensors](Isaac_Sim_Assets.md). When wrapping an existing `OmniLidar` prim, read `omni:sensor:Core:scanRateBaseHz` from the prim and pass that value as `tick_rate`.
+
+## [Architecture: Timeline, Physics, and the Renderer](Sensors.md)
+
+With multi-tick rendering enabled, three clocks advance independently per `omni.kit.app` update. This section explains what each clock is, how each one advances, and how they interact. Code that mixes `omni.timeline` time with physics or sensor time can produce inconsistent timestamps in some configurations, so these relationships matter when configuring deterministic simulations or interpreting sensor output.
+
+### [The three clocks](Sensors.md)
+
+| Clock | Source of advance | Controlled by | Read by |
+| --- | --- | --- | --- |
+| Run-loop / `omni.timeline` time | Wall-clock dt per app update, or a fixed manual dt when set | `RenderingManager.set_dt(...)` (manual mode), `/app/runLoops/main/rateLimitFrequency` | Timeline UI, `timeCodesPerSecond`, stage update scheduling |
+| Physics simulation time | Recomputed on every physics step as `stepCount / stepsPerSecond` | `PhysicsScene.set_dt(...)` or `SimulationManager.setup_simulation(dt=...)` | `SimulationManager.get_simulation_time()`, `IsaacReadSimulationTime`, ROS 2 / UCX / HSB timestamps |
+| Renderer simulation time | Mirror of physics time, written to the Fabric prim `/ExternalSimulationTime.omni:time` after each physics step | Driven by `isaacsim.core.simulation_manager`; seeded by `RenderingManager` when the simulation manager is absent | The multi-tick renderer’s per-sensor tick scheduler at `eHydraRendering` |
+
+The renderer no longer reads `omni.timeline` to obtain the current simulation time; it reads the `omni:time` attribute on the `/ExternalSimulationTime` prim from Fabric. Physics writes that attribute on every `onPhysicsStep` callback at stage-update order `-10`, so the latest value is available to Hydra at order `30` within the same app update.
+
+### [Per-frame ordering](Sensors.md)
+
+For one `App.update()` with the timeline playing:
+
+1. The run loop computes `loop_dt` (manual or wall-clock) and `omni.timeline` advances by `loop_dt`.
+2. The physics stage-update phase runs `N >= 0` substeps of `physics_dt` to catch the loop time. Each substep recomputes the physics simulation time and writes it to `/ExternalSimulationTime`.
+3. Hydra reads `/ExternalSimulationTime` once. The per-sensor tick scheduler compares that value to each sensor’s last-rendered time and its `omni:sensor:tickRate` to decide which sensors render this frame.
+4. OmniGraph nodes such as `IsaacReadSimulationTime` read the same simulation time, either directly or, when given a reference frame `RationalTime`, via interpolation from the `TimeSampleStorage` ring buffer maintained by `isaacsim.core.simulation_manager`.
+
+### [Behavior depends on the ratio of `physics_dt` to `loop_dt`](Sensors.md)
+
+| Configuration | Physics steps per app update | End-of-frame `/ExternalSimulationTime` | Timeline vs physics time | Per-sensor ticking |
+| --- | --- | --- | --- | --- |
+| `physics_dt == loop_dt` | 1 | Equal to loop time | Equal each frame | As scheduled |
+| `physics_dt < loop_dt` | `N >= 1` | Equal to loop time within one substep | Equal each frame | As scheduled |
+| `physics_dt > loop_dt` | `0` or `1` | Lags loop time by up to one `physics_dt` | Drifts within a physics step, resyncs when physics advances | Only on frames where `/ExternalSimulationTime` advanced |
+
+In the `physics_dt <= loop_dt` cases, multiple physics substeps in the same frame all write to `/ExternalSimulationTime`, but only the last value is what the renderer reads. `TimeSampleStorage` collapses these writes to a single sample per frame, keyed by the frame’s `RationalTime`, holding the cumulative physics time.
+
+In the `physics_dt > loop_dt` case, frames where no physics step runs leave `/ExternalSimulationTime` unchanged. The render pipeline still runs every app update, but per-sensor tick counters do not advance and no sensor produces a new output on those frames. When physics finally steps, the prim jumps forward by `physics_dt` and due sensors render on that frame.
+
+### [When `useFixedTimeStepping=true` (the full Isaac Sim GUI default)](Sensors.md)
+
+The table above describes the substep-to-catch-up behavior that applies when `/app/player/useFixedTimeStepping` is **false** (the default in standalone Python). The full Isaac Sim GUI app sets this carb setting to **true** in `source/apps/isaacsim.exp.full.kit`. With it true, the timeline ignores the run-loop’s measured `dt` and forces `dt = 1 / timeCodesPerSecond` per accepted update inside `Timeline::update()`. Sensor and timeline time then advance at:
+
+```text
+sim_advance_per_wall_sec  =  (1 / timeCodesPerSecond)  *  loop_hz_wall
+```
+
+Consequences:
+
+- If `loop_hz_wall == timeCodesPerSecond` (the default 60 Hz on both), `sim/wall = 1.0` and the system runs in real time. This is what `isaacsim.core.rendering_manager.RenderingManager.set_dt()` configures when called alone - it aligns `rateLimitFrequency`, `targetFramerate`, and `timeCodesPerSecond` to the same value.
+- If `loop_hz_wall < timeCodesPerSecond` (e.g. the loop is rate-limited below the timeline’s per-tick rate), the simulation runs in **slow motion** at ratio `loop_hz_wall / timeCodesPerSecond`. RTX sensors gated by `/ExternalSimulationTime` publish proportionally slower; OnPlaybackTick-driven publishers (`/clock`, OmniGraph ticks) still fire at `loop_hz_wall`. This is the trap when users only set `/app/runLoops/main/rateLimitFrequency` without updating `timeCodesPerSecond`: physics step time and wall clock decouple in a non-obvious way.
+- If `loop_hz_wall > timeCodesPerSecond`, the behavior depends on `/app/player/useFastMode` (also exposed as `timeline.set_play_every_frame(...)`):
+  - **``useFastMode = false`` (the default)**: the timeline subsamples (advances time on every Nth run-loop tick where `N = ceil(targetFramerate / timeCodesPerSecond)`) so the timeline stays at its configured rate while the run loop ticks faster. This is used to drive higher render-product / OnPlaybackTick rates without speeding up sim time.
+  - **``useFastMode = true``** (set when, for example, `timeline.set_play_every_frame(True)` is called - some Replicator examples and benchmarks do this): the subsample gate is bypassed. Every run-loop tick advances the timeline by `1 / timeCodesPerSecond`, so sim time runs **faster than wall time** (fast-forward) at ratio `loop_hz_wall / timeCodesPerSecond`. This is the intended behavior for offline data generation where you want to ingest as much simulated time as possible per wall second, but it breaks any code that assumes sim time tracks wall time.
+
+The reference example in [Setting the Simulation Rate](ROS_2.md) uses `isaacsim.core.simulation_manager.SimulationManager.setup_simulation()` plus `isaacsim.core.rendering_manager.RenderingManager.set_dt()` to keep all three clocks coherent - avoiding all of the above modes by construction. It leaves `useFastMode` at its default of `false`.
+
+### [Practical implications](Sensors.md)
+
+- Always read simulation time through `SimulationManager.get_simulation_time()`, `IsaacReadSimulationTime`, or the per-frame `getSimulationTimeAtTime(rtime)` lookup. These return the physics-driven value that the renderer also sees, so sensor stamps, TF stamps, and downstream consumers stay consistent.
+- Do not use `omni.timeline` current time as a sensor or message timestamp. In the `physics_dt > loop_dt` configuration the two clocks drift each frame and only resync on physics steps, producing inconsistent stamps.
+- To keep physics, the renderer, and downstream pipelines all advancing once per frame, set `physics_dt == loop_dt` via `SimulationManager.setup_simulation(dt=1.0 / hz)` and `RenderingManager.set_dt(1.0 / hz)`. The `isaacsim.exp.base.zero_delay.kit` experience configures this and is the reference setup for deterministic single-frame TF / image pairing.
+
+## [Settings Reference](Sensors.md)
+
+The settings, APIs, and USD attributes below configure multi-tick rendering, per-sensor tick rates, and the underlying loop / physics clocks discussed in [Architecture: Timeline, Physics, and the Renderer](Sensors.md).
+
+| Setting / API / Attribute | Kind | Default | Effect |
+| --- | --- | --- | --- |
+| `/rtx/hydra/supportMultiTickRate` | carb setting | `true` | Enables multi-tick rendering. When `false`, the renderer reverts to per-frame rendering and does not consult `/ExternalSimulationTime`. |
+| `/rtx/rendering/perSensorTickTlas` | carb setting | `true` | Builds a per-sensor Top-Level Acceleration Structure (TLAS) on each sensor tick instead of once per frame. |
+| `/app/player/playSimulations` | carb setting | `true` | When `false`, `App.update()` does not step physics, so `/ExternalSimulationTime` is frozen even though `omni.timeline` may continue to advance. `RenderingManager.render()` toggles this around its update to render without ticking the simulation clock. |
+| `RenderingManager.set_dt(dt)` | Python API | n/a | Sets `loop_dt`. Switches the Isaac loop runner to manual mode, sets `/app/runLoops/main/rateLimitFrequency`, and updates `omni.timeline.set_target_framerate` and the stage’s `timeCodesPerSecond`. |
+| `PhysicsScene.set_dt(dt)` / `SimulationManager.setup_simulation(dt=...)` | Python API | 1/60 s | Sets `physics_dt` on the physics scene. The physics engine uses an internal accumulator to decide how many substeps to take each app update. |
+| `RenderingManager.render()` | Python API | n/a | Render the stage without stepping physics. Temporarily sets `/app/player/playSimulations=false` for one app update. |
+| `omni:sensor:tickRate` (Hz) | USD attribute | `0` (autotrigger) | Per-sensor render rate. Compared against `/ExternalSimulationTime` by the per-sensor tick scheduler. Applied to `Camera` and `OmniLidar` prims; ignored on `OmniRadar` in 6.0 GA (see [RTX Radar autotriggers in 6.0 GA](Sensors.md)). |
+| `omni:sensor:Core:scanRateBaseHz` (Hz) | USD attribute | Config-dependent (for example `10` for `Example_Rotary`) | OmniLidar scan rate. Must equal `omni:sensor:tickRate` - see [OmniLidar Tick Rate Must Equal scanRateBaseHz](Sensors.md). |
+| `omni:sensor:Core:accumulateOutputs` | USD attribute | `true` | OmniLidar scan accumulation. When `true`, full scans accumulate over multiple frames; when `false`, the GMO carries the per-frame partial scan. |
+
+The `/rtx/hydra/supportMultiTickRate` and `/rtx/rendering/perSensorTickTlas` settings are configured in `isaacsim.exp.base.kit` and are also passed as standard test arguments to all extension tests.
+
+**Note**
+
+To reproduce the Isaac Sim 5.x render-every-frame behavior in 6.0 (for example to debug a regression), launch with `--/rtx/hydra/supportMultiTickRate=false`. Most other code paths in 6.0 assume the global default and have not been validated with the setting disabled.
+
+## [Migration from Previous Releases](Sensors.md)
+
+If you are upgrading from a release where multi-tick rendering was not enabled by default, the following changes may affect your workflow.
+
+### [General changes](Sensors.md)
+
+1. **Update Camera and OmniSensor prims to work with multi-tick rendering.** Apply the `OmniSensorAPI` schema to `Camera` prims. This schema is already applied by default to `OmniLidar`/`OmniRadar` prims. Set the `omni:sensor:tickRate` attribute to control render frequency. Multi-tick rendering is transparent when sensors use the default `omni:sensor:tickRate` of `0` (autotrigger), which renders every frame.
+
+2. **USD assets updated.** Shipped sensor assets now have the `OmniSensorAPI` schema applied. If you have custom USD assets with `Camera` or `OmniLidar`/`OmniRadar` prims, apply the `OmniSensorAPI` schema and set `omni:sensor:tickRate` to control render frequency.
+
+3. **frameSkipCount is deprecated.** Replace usage of `frameSkipCount` on ROS2/UCX/HSB helper nodes with `omni:sensor:tickRate` on the sensor prim. See [frameSkipCount Deprecation](Sensors.md) below.
+
+4. **RTX Lidar accumulation moved to a USD attribute.** Lidar scan accumulation is now controlled by the `omni:sensor:Core:accumulateOutputs` attribute on the `OmniLidar` prim. The deprecated `isaacsim.sensors.rtx` extension’s `IsaacExtractRTXSensorPointCloudNoAccumulator` annotator and its `IsaacCreateRTXLidarScanBuffer` and `IsaacComputeRTXLidarFlatScan` nodes have been updated to read this attribute. The newer `IsaacExtractRTXSensorPointCloud` annotator and OmniGraph node live in `isaacsim.sensors.rtx.nodes` and assume the GMO buffer already contains either a full scan or a per-frame partial scan based on `accumulateOutputs`.
+
+5. **Replace single-render-product waits with full app updates.** The `omni.syntheticdata.sensors.next_render_simulation_async` helper (and any other helper that targets a single render product) does not advance per-sensor tick counters correctly under multi-tick rendering. Use `isaacsim.core.experimental.utils.app.update_app_async` instead, which performs full application update steps and ensures all sensor ticks are processed.
+
+   *Before:*
+
+   ```python
+   import omni.syntheticdata
+   
+   # Example values for an attached render product and a per-product wait count.
+   render_product_path = "/Render/RenderProduct_Replicator"
+   N = 1
+   
+   # Deprecated: does not advance per-sensor tick counters under multi-tick rendering.
+   await omni.syntheticdata.sensors.next_render_simulation_async([render_product_path], N)
+   ```
+
+   *After:*
+
+   ```python
+   import isaacsim.core.experimental.utils.app as app_utils
+   
+   # Number of full application update steps to perform.
+   N = 1
+   
+   await app_utils.update_app_async(steps=N)
+   ```
+
+### [frameSkipCount Deprecation](Sensors.md)
+
+In previous releases, publish rates for the ROS2 and UCX helper nodes were controlled by the `frameSkipCount` input on each helper node. This parameter is now **deprecated**.
+
+With multi-tick rendering enabled globally, the correct way to control how often a sensor publishes data is to set `omni:sensor:tickRate` on the sensor prim itself. This is more efficient because the sensor does not render at all during skipped ticks, rather than rendering and discarding the output.
+
+The `frameSkipCount` parameter still works for backward compatibility, but a deprecation warning is logged when a non-zero value is used. It will be removed in a future release.
+
+The deprecation applies to every helper node that previously exposed `frameSkipCount`:
+
+- `ROS2 Camera Helper` (`isaacsim.ros2.bridge.ROS2CameraHelper`)
+- `ROS2 Camera Info Helper` (`isaacsim.ros2.bridge.ROS2CameraInfoHelper`)
+- `ROS2 RTX Lidar Helper` (`isaacsim.ros2.bridge.ROS2RtxLidarHelper`)
+- `UCX Camera Helper` (`isaacsim.ucx.bridge.UCXCameraHelper`)
+
+The newer `ROS2 RTX Radar Helper` (`isaacsim.ros2.bridge.ROS2RtxRadarHelper`) was introduced after this deprecation and does not expose `frameSkipCount` at all.
+
+### [Multi-tick scheduling migration](Sensors.md)
+
+The table below lists 5.x rate-control inputs and the recommended 6.0 replacement for each sensor type. For the broader extension API migration (Kit-command-based sensor creation, class renames, annotator attach styles, GMO-helper changes), see [RTX Sensors](Release_Notes.md). For the deprecated `isaacsim.sensors.camera` extension, see [Camera Sensors](Release_Notes.md). For `auxOutputType` -> `GenericModelOutput` channels, see [Auxiliary Output Level and the GenericModelOutput RenderVar](Sensors.md).
+
+| Sensor type | 5.x input | 6.0 replacement | Notes |
+| --- | --- | --- | --- |
+| RTX Lidar | `frameSkipCount` on `ROS2 RTX Lidar Helper` | `omni:sensor:tickRate` on the `OmniLidar` prim | Must equal `omni:sensor:Core:scanRateBaseHz`. See [OmniLidar Tick Rate Must Equal scanRateBaseHz](Sensors.md). |
+| RTX Lidar | `fullScan` input on `ROS2 RTX Lidar Helper` | `omni:sensor:Core:accumulateOutputs` on the `OmniLidar` prim | Helper input is now ignored and logs a deprecation warning when set to `False`. |
+| Camera (ROS 2) | `frameSkipCount` on `ROS2 Camera Helper` / `ROS2 Camera Info Helper` | `omni:sensor:tickRate` on the `Camera` prim | Camera prim must have `OmniSensorAPI` applied. `RtxCamera` applies it automatically. |
+| Camera (UCX) | `frameSkipCount` on `UCX Camera Helper` | `omni:sensor:tickRate` on the `Camera` prim | Helper still accepts `frameSkipCount` and logs a deprecation warning. |
+
+RTX Radar is intentionally omitted: `omni:sensor:tickRate` is ignored on `OmniRadar` in 6.0 GA (see [RTX Radar autotriggers in 6.0 GA](Sensors.md)). Gate Radar publish rates downstream instead.
+
+## [Known Issues](Sensors.md)
+
+### [RTX Radar autotriggers in 6.0 GA](Sensors.md)
+
+In Isaac Sim 6.0 GA, the RTX Radar renderer ignores `omni:sensor:tickRate` on `OmniRadar` prims and renders every simulation frame. Setting `tick_rate` on `isaacsim.sensors.experimental.rtx.Radar` has no effect on the actual render cadence; the attribute is still authored on the prim, but the multi-tick scheduler skips Radar prims. This is expected to be corrected in a future release.
+
+The autotrigger limitation does not affect `OmniLidar` or `Camera` prims.
+
+### [OmniLidar partial-scan fallback](Sensors.md)
+
+If `omni:sensor:tickRate` is not equal to `omni:sensor:Core:scanRateBaseHz` on an `OmniLidar` prim, the sensor falls back to emitting partial scans every frame. See [OmniLidar Tick Rate Must Equal scanRateBaseHz](Sensors.md) for details and the recommended remediation.
+
+---
+
+<!-- page: sensors/isaacsim_sensors_rtx_custom | Creating Custom RTX Sensor Profiles -->
+
 # Creating Custom RTX Sensor Profiles
 
-Note
+Tool Reference
+
+**Note**
 
 This section is under development. Additional content will be added in a future update.
 
@@ -1545,8 +2553,8 @@ This page covers how to create custom RTX sensor configurations by setting attri
 
 When creating custom RTX sensor profiles, it is recommended to start with an existing Lidar or Radar configuration shipped with Isaac Sim as a reference:
 
-* [RTX Lidar Asset Library](Sensors.md) - Pre-configured Lidar sensors from various vendors
-* [RTX Radar Sensor](Sensors.md) - RTX Radar documentation and examples
+- [RTX Lidar Asset Library](Isaac_Sim_Assets.md) - Pre-configured Lidar sensors from various vendors
+- [RTX Radar Sensor](Sensors.md) - RTX Radar documentation and examples
 
 You can load an existing configuration, inspect its USD attributes in the *Property* panel, and modify them to suit your needs.
 
@@ -1556,11 +2564,11 @@ RTX Lidar sensors are configured via USD attributes on `OmniLidar` prims using t
 
 Key configuration areas include:
 
-* **Output configuration**: Setting coordinate systems, motion compensation, and auxiliary data detail levels
-* **Scanning principle**: Configuring rotary vs. solid-state scanning
-* **Firing pattern**: Defining scan rate, emitter patterns, and number of returns
-* **Field of view**: Constraining azimuth and elevation ranges
-* **Intensity modeling**: Configuring beam properties, detector sensitivity, and atmospheric effects
+- **Output configuration**: Setting coordinate systems, motion compensation, and auxiliary data detail levels
+- **Scanning principle**: Configuring rotary vs. solid-state scanning
+- **Firing pattern**: Defining scan rate, emitter patterns, and number of returns
+- **Field of view**: Constraining azimuth and elevation ranges
+- **Intensity modeling**: Configuring beam properties, detector sensitivity, and atmospheric effects
 
 For complete documentation on all Lidar attributes and their values, see [Setting Lidar Attributes](https://docs.omniverse.nvidia.com/kit/docs/omni.sensors.nv.lidar/latest/lidar_extension.html#setting-lidar-attributes) in the Omniverse Lidar Extension documentation.
 
@@ -1574,9 +2582,9 @@ For complete documentation on all Radar attributes and their values, see [Settin
 
 For the full USD schema definitions, refer to:
 
-* [OmniSensorGenericLidarCoreAPI Schema](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreapi)
-* [OmniSensorGenericLidarCoreEmitterStateAPI Schema](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreemitterstateapi)
-* [OmniSensorGenericRadarWpmDmatAPI Schema](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericradarwpmdmatapi)
+- [OmniSensorGenericLidarCoreAPI Schema](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreapi)
+- [OmniSensorGenericLidarCoreEmitterStateAPI Schema](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericlidarcoreemitterstateapi)
+- [OmniSensorGenericRadarWpmDmatAPI Schema](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.omni_sensors/107.3.1/omni_sensors_schema.html#omnisensorgenericradarwpmdmatapi)
 
 ## Validating Your Configuration
 
@@ -1586,134 +2594,173 @@ After creating a custom sensor configuration, you can validate it by:
 2. Visualizing the sensor output using the [Debug Draw Extension](Debugging_Profiling.md) or the techniques described in [Visualizing RTX Lidar Output](Sensors.md) and [Visualizing RTX Radar Output](Sensors.md).
 3. Collecting data using [RTX Sensor Annotators](Sensors.md) to verify the output matches your expectations.
 
-## Converting Legacy JSON Configurations
-
-Isaac Sim includes a utility tool to automatically convert legacy JSON Lidar configuration files to USD files containing `OmniLidar` prims. See [Convert a JSON File to an OmniLidar USD File](Sensors.md) for details.
-
 ---
 
-# Physics-Based Sensors
+<!-- page: sensors/isaacsim_sensors_physics | Physics-based sensors -->
 
-Isaac Sim’s physics-based sensors are based on CPU physics simulations and are run after the rendering is finished. They have access to a prim’s physics properties, like mass and velocity.
+# Physics-based sensors
 
-These sensors output the exact measurements from the physics engine and the sensor readings can be augmented in post processing.
-By default, the highest rate that the sensors can output data is the physics rate and you must provide additional interpolation options to generate data beyond this rate. Furthermore, ground truth readings from the simulator might
-already have some noise; additional noise can be augmented to the sensor readings in post process to make them more realistic.
+Tool Reference
 
-The physics-based sensors are organized in the isaacsim.sensors.physics extension.
+Isaac Sim’s physics-based sensors use CPU physics simulations and run after rendering finishes. They have access to a prim’s physics properties, like mass and velocity.
+
+These sensors output the exact measurements from the physics engine, and you can augment the sensor readings in post-processing. By default, sensors output data at the physics rate. To generate data beyond this rate, provide additional interpolation options. Ground truth readings from the simulator might already have some noise; you can add more noise in post-processing to make sensor readings more realistic.
+
+The physics-based sensors are organized in the `isaacsim.sensors.experimental.physics` extension.
+
+Deprecated since version 6.0: The `isaacsim.sensors.physics` extension is deprecated. Use `isaacsim.sensors.experimental.physics` instead. The new extension provides equivalent sensor classes (`ContactSensor`, `IMUSensor`, `EffortSensor`, etc.) with the same core functionality. See [Physics Sensors](Release_Notes.md) for step-by-step migration instructions, or the [API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the replacement APIs.
 
 Isaac Sim supports the following physics-based ground truth sensors:
 
-- Articulation Joint Sensors
-- Contact Sensor
-- Effort Sensor
-- IMU Sensor
-- Proximity Sensor
+- [Articulation joint sensors](Sensors.md)
+- [Contact sensor](Sensors.md)
+- [Effort sensor](Sensors.md)
+- [IMU sensor](Sensors.md)
+- [Joint state sensor](Sensors.md)
+- [Physics raycast sensor](Sensors.md)
 
 ---
 
-# Articulation Joint Sensors
+<!-- page: sensors/isaacsim_sensors_physics_articulation_force | Articulation joint sensors -->
 
-Articulation sensors allow reading the active and passive components of the joint forces. To read articulation joint forces you can use [Articulation](../py/source/extensions/isaacsim.core.api/docs/index.html#isaacsim.core.prims.Articulation) or [ArticulationView](../py/source/extensions/isaacsim.core.api/docs/index.html#isaacsim.core.prims.ArticulationView) APIs.
-See [Robot Simulation Snippets](Python_Scripting_and_Tutorials.md) for more details about the Articulation and the ArticulationView classes. Specifically,
+# Articulation joint sensors
 
-* [get\_applied\_joint\_efforts](../py/source/extensions/isaacsim.core.api/docs/index.html#isaacsim.core.prims.ArticulationView.get_applied_joint_efforts) API will return a tensor that specifies the efforts set by the user through the [set\_joint\_efforts](../py/source/extensions/isaacsim.core.api/docs/index.html#isaacsim.core.prims.ArticulationView.set_joint_efforts).
-* [get\_measured\_joint\_forces](../py/source/extensions/isaacsim.core.api/docs/index.html#isaacsim.core.prims.ArticulationView.get_measured_joint_forces) API will return a tensor that specifies 6-dimensional spatial forces per joints for all articulations (total overall joint forces). To mimic force-torque sensors, this API can be used to retrieve forces from a fixed joint.
-* [get\_measured\_joint\_efforts](../py/source/extensions/isaacsim.core.api/docs/index.html#isaacsim.core.prims.ArticulationView.get_measured_joint_efforts) API will return a tensor which specifies the active components (the projection of the joint forces on the motion direction) of the joint forces for all the joints and articulations.
+Tool Reference
 
-Note
+Articulation sensors allow reading the active and passive components of the joint forces using the [Articulation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.core.experimental.prims/docs/index.html#isaacsim.core.experimental.prims.Articulation) class from the `isaacsim.core.experimental.prims` extension. See [Robot Simulation Snippets](Python_Scripting_and_Tutorials.md) for more details about the Articulation class. Specifically,
 
-In an articulation tree, each link can have a single parent link.
-The joint forces reported by `get_measured_joint_forces` and `get_measured_joint_efforts` APIs correspond to the forces,
-torques, or efforts exerted by the joint connecting the child link to the parent link.
-In short, the forces reported by these API denote the link incoming joints forces.
+- `get_link_incoming_joint_force()` returns the 6D force and torque (shape `(N, L, 3)` each) for each link’s incoming joint. This provides the total spatial force at each joint and can be used to mimic force-torque sensors by reading forces from a fixed joint.
+- `get_dof_projected_joint_forces()` returns the active component of the joint forces projected onto the motion direction for each DOF. This is useful for reading the measured effort at each actuated joint.
+
+**Note**
+
+In an articulation tree, each link can have a single parent link. The joint forces reported by `get_link_incoming_joint_force` and `get_dof_projected_joint_forces` correspond to the forces, torques, or efforts exerted by the joint connecting the child link to the parent link. In short, the forces reported by these APIs denote the link incoming joint forces.
 
 ## GUI
 
 ### Script Editor
 
-This section describes how to add and customize the articulation sensor through the Script Editor, opened from **Window > Script Editor**.
+This section describes how to read articulation joint forces through the Script Editor, opened from **Window > Script Editor**.
 
 ```python
 import asyncio
 
 import omni
-from isaacsim.core.api import World
-from isaacsim.core.prims import SingleArticulation
-from isaacsim.core.utils.stage import (
+import omni.timeline
+from isaacsim.core.experimental.objects import GroundPlane
+from isaacsim.core.experimental.prims import Articulation
+from isaacsim.core.experimental.utils.stage import (
     add_reference_to_stage,
     create_new_stage_async,
-    get_current_stage,
 )
 from isaacsim.storage.native import get_assets_root_path
 from pxr import UsdPhysics
 
+
 async def joint_force():
-    World.clear_instance()
     await create_new_stage_async()
-    my_world = World(stage_units_in_meters=1.0, backend="torch", device="cpu")
-    await my_world.initialize_simulation_context_async()
     await omni.kit.app.get_app().next_update_async()
+
+    # Set up the physics scene
+    stage = omni.usd.get_context().get_stage()
+    UsdPhysics.Scene.Define(stage, "/World/PhysicsScene")
+
+    # Load the Ant robot and add a ground plane
     assets_root_path = get_assets_root_path()
-    asset_path = assets_root_path + "/Isaac/Robots/IsaacSim/Ant/ant.usd"
-    add_reference_to_stage(usd_path=asset_path, prim_path="/World/Ant")
+    asset_path = assets_root_path + "/Isaac/Robots_Multiphysics/IsaacSim/Ant/ant.usda"
+    add_reference_to_stage(usd_path=asset_path, path="/World/Ant")
+    GroundPlane("/World/GroundPlane")
     await omni.kit.app.get_app().next_update_async()
-    my_world.scene.add_default_ground_plane()
-    arti_view = SingleArticulation("/World/Ant/torso")
-    my_world.scene.add(arti_view)
-    await my_world.reset_async(soft=False)
-    stage = get_current_stage()
 
-    sensor_joint_forces = arti_view.get_measured_joint_forces()
-    sensor_actuation_efforts = arti_view.get_measured_joint_efforts()
-    # Iterates through the joint names in the articulation, retrieves information about the joints and their associated links,
-    # and creates a mapping between joint names and their corresponding link indices.
-    joint_link_id = dict()
-    for joint_name in arti_view._articulation_view.joint_names:
-        joint_path = "/World/Ant/joints/" + joint_name
-        joint = UsdPhysics.Joint.Get(stage, joint_path)
-        body_1_path = joint.GetBody1Rel().GetTargets()[0]
-        body_1_name = stage.GetPrimAtPath(body_1_path).GetName()
-        child_link_index = arti_view._articulation_view.get_link_index(body_1_name)
-        joint_link_id[joint_name] = child_link_index
+    # Wrap the articulation
+    arti = Articulation("/World/Ant/torso")
 
-    print("joint link IDs", joint_link_id)
-    print(sensor_joint_forces[joint_link_id["front_left_leg"]])
-    print(sensor_actuation_efforts[joint_link_id["front_left_leg"]])
+    # Start the simulation so that the physics tensor API becomes available
+    timeline = omni.timeline.get_timeline_interface()
+    timeline.play()
+    await omni.kit.app.get_app().next_update_async()
+
+    # Read 6D joint forces (forces and torques per link)
+    forces, torques = arti.get_link_incoming_joint_force()
+    # Read DOF projected joint forces (active force component per DOF)
+    projected_forces = arti.get_dof_projected_joint_forces()
+
+    # Convert to numpy for inspection
+    forces_np = forces.numpy()
+    torques_np = torques.numpy()
+    projected_np = projected_forces.numpy()
+
+    # Map joint names to their link indices using the built-in API
+    print("Joint names:", arti.joint_names)
+    print("Link names:", arti.link_names)
+
+    # Get the link and joint index for front_left_leg
+    link_idx = int(arti.get_link_indices("front_left_leg").numpy()[0])
+    joint_idx = int(arti.get_joint_indices("front_left_leg").numpy()[0])
+
+    print("front_left_leg link forces:", forces_np[0, link_idx])
+    print("front_left_leg link torques:", torques_np[0, link_idx])
+    print("front_left_leg projected force:", projected_np[0, joint_idx])
+
+    timeline.stop()
+
 
 asyncio.ensure_future(joint_force())
 ```
 
+## API documentation
+
+See the [isaacsim.core.experimental.prims API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.core.experimental.prims/docs/index.html) for the full `Articulation` class reference.
+
 ---
 
-# Contact Sensor
+<!-- page: sensors/isaacsim_sensors_physics_contact | Contact sensor -->
 
-The Contact Sensor uses the PhysX Contact Report API to generate a sensor reading similar to what you would have with contact cells, or pressure based sensors placed on the surface of an object.
-The Contact Sensor API builds on the Contact Report API by providing contact data filtered by the object it was placed in, along with an optional filter only consider contacts in a specific region of the object. For example, imagine a quadruped robot with sensors in its feet. While in the simulation the entire leg is treated as a rigid body, the only place you can measure contact are on the foot pads, so you can add a region filter that will discard any contacts outside of that boundary.
-The Contact Sensor API also provides persistent contact data, even when the PhysX engine stops streaming contacts to preserve compute time. While the simulation provides full information about the contacts, such as contact pairs, normals and contact points, the Contact Sensor API was designed to match real-data obtained by single-cell contact pads. Ultimately, if full contact data is needed, the Contact Sensor API gets you the filtered contact information without any changes from what was acquired in PhysX.
+# Contact sensor
+
+Tool Reference
+
+Deprecated since version 6.0: The `isaacsim.sensors.physics` Contact Sensor extension is deprecated. Use `isaacsim.sensors.experimental.physics.ContactSensor` instead. See the [API Documentation](Sensors.md) section below for links.
+
+The contact sensor uses the physics tensor API (`IRigidContactView`) to generate a sensor reading similar to contact cells or pressure-based sensors placed on the surface of an object. The same path works with both PhysX and Newton: the sensor reads net and raw contact data from the active physics engine through the tensor interface.
+
+For PhysX, `Contact.create()` still applies `PhysxContactReportAPI` on the parent rigid body so PhysX can populate contact buffers that the tensor view consumes. Newton exposes contacts directly through its tensor backend.
+
+The Contact Sensor API provides contact data filtered by the object it was placed in, along with an optional filter that only considers contacts in a specific region of the object. For example, imagine a quadruped robot with sensors in its feet. While the simulation treats the entire leg as a rigid body, you can only measure contact on the foot pads, so you can add a region filter that discards contacts outside that boundary. The Contact Sensor API also provides persistent contact data. While the simulation provides full information about contacts, such as contact pairs, normals, and contact points, the Contact Sensor API matches real data obtained by single-cell contact pads. If you need full contact data, the Contact Sensor API gets you filtered contact information.
 
 See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
-**Contact Sensor Properties**
+**Prerequisites**
 
-1. `radius` parameter specifies the distance of the contact force that it would `sensor_period`.
-2. `enabled` parameter determines if the sensor is running or note.
+- The sensor must be created under an enabled rigid-body ancestor (`UsdPhysics.RigidBodyAPI` with `physics:rigidBodyEnabled` true, or Rigid Body API with no disabled override).
+- Contact-producing geometry needs collision APIs (for example **Add > Physics > Rigid Body with Colliders Preset**).
+- When using Newton, apply `UsdPhysics.MassAPI` to each dynamic rigid body and assign a nonzero mass. `RigidBodyAPI` alone does not provide the mass needed to create a free joint for the default MuJoCo solver.
+
+**Contact sensor properties**
+
+1. `radius` parameter specifies the distance of the contact force that it would detect. A value of `-1` uses the prim’s collision geometry.
+2. `enabled` parameter determines if the sensor is running or not.
 3. `min threshold` parameter specifies the minimum amount of force to trigger a contact.
-4. `max threshold` parameter specifies the maximum amount of force the sensor will output.
-5. `sensor period` parameter specifies the time in between sensor measurement. A sensor period that’s lower than the physics downtime will always output the latest physics data. The sensor frequency cannot go beyond the physics frequency.
+4. `max threshold` parameter specifies the maximum amount of force the sensor outputs.
+5. `sensorPeriod` parameter specifies the time in between sensor measurement. **Deprecated** since `isaacsim.robot.schema` 6.2.0 — only used by the deprecated `isaacsim.sensors.physics` extension. The new `isaacsim.sensors.experimental.physics` extension reads every physics step.
+
+For the full USD attribute definitions, see the [Contact Sensor schema reference](Omniverse_and_USD.md).
 
 ## GUI
 
-### Creating and Modifying the Contact Sensor
+### Creating and modifying the contact sensor
 
-Assuming there is a prim present in the scene to which you want to add a contact sensor, the following steps will let you create and modify a contact sensor.
+Prepare a rigid body with collision, then attach the sensor under that body.
 
-1. To create a Physics Scene, go to the top Menu Bar and click **Create > Physics > Physics Scene**. Verify that there is now a `PhysicsScene` [Prim](Glossary.md) in the [Stage](Glossary.md) panel on the right.
-2. To create a contact sensor, left click on the prim to attach the contact sensor on the stage, then go to the top Menu Bar and click **Create > Sensors > Contact\_sensor**.
-3. To change the position and orientation of the contact sensor, use **Translate and Orientate** tab.
-4. To change other contact sensor properties, click **Raw USD Properties** and properties such as min/max force threshold, enable/disable sensor, sensor period will be available to modify.
+1. Add a cube with **Create > Mesh > Cube**, select it, drag it above the origin, then right-click **Add > Physics > Rigid Body with Colliders Preset**.
+2. When using Newton, apply **Add > Physics > Mass** to the cube and set a nonzero mass.
+3. Create a Physics Scene with **Create > Physics > Physics Scene**.
+4. Add a ground plane with **Create > Physics > Ground Plane** so the cube has a surface to collide against.
+5. Select the cube (or another enabled rigid-body prim), then create the sensor with **Create > Sensors > Contact Sensor**.
+6. To change the position and orientation of the contact sensor, use the **Translate** and **Orient** controls.
+7. To change other contact sensor properties, click **Raw USD Properties** and modify properties such as min/max force threshold and enable/disable sensor.
 
-### Contact Sensor Example
+### Contact sensor example
 
 To run the Contact Sensor Example:
 
@@ -1721,53 +2768,48 @@ To run the Contact Sensor Example:
 2. Click **Robotics Examples** > **Sensors** > **Contact Sensor**.
 3. Verify that you see a window containing the sensor’s force readings color coded by each ant’s arm.
 4. Press the **Open Source Code** button to view the source code. The source code illustrates how to load an Ant body into the scene and then add sensors to it using the Python API.
-5. Press the **PLAY** button to begin simulating.
+5. Press the **Play** button to begin simulating.
 6. Press `SHIFT + LEFT_CLICK` to drag the ant around and see changes in the readings.
 
-### OmniGraph Workflow
+### OmniGraph workflow
 
-The following is a tutorial on using OmniGraph to interact with and visualize the Contact Sensor’s readings.
+The following tutorial shows how to use OmniGraph to interact with and visualize the contact sensor readings.
 
-#### Scene Setup
+#### Scene setup
 
 1. Add a cube to the stage by **Create > Mesh > Cube**, select the cube and drag it up. Then select the cube and right click **Add > Physics > Rigid Body with Colliders Preset**.
 2. Add a physics scene by **Create > Physics > PhysicsScene**.
 3. Add a ground plane by **Create> Physics > GroundPlane**.
 4. Add a contact sensor by selecting the cube, and select on the top menu **Create > Sensors > Contact Sensor**.
 
-#### OmniGraph Setup
+#### OmniGraph setup
 
 To set up the OmniGraph to collect readings from this sensor:
 
 1. Create the new action graph by navigating to **Window > Graph Editors > Action Graph**, and selecting New Action Graph in the new tab that opens.
 2. Add the following nodes to the graph:
 
-> * *On Playback Tick*: Executes the graph every simulation timestep.
-> * *Isaac Read Contact Sensor*: Reads the contact sensor. In the **Property** tab, set Contact Sensor Prim to */World/Cube/Contact\_Sensor* to point to the location of the contact sensor prim.
-> * *To String*: Converts the contact sensor readings to string format.
-> * *Print Text*: Prints the string readings to console. In the **Property** tab, set Log Level to *Warning* so that messages are visible in the terminal or console by default.
+- *On Playback Tick*: Executes the graph every simulation timestep.
+- *Isaac Read Contact Sensor*: Reads the contact sensor. In the **Property** tab, set *Contact Sensor Prim* to */World/Cube/Contact_Sensor* to point to the location of the contact sensor prim.
+- *To String*: Converts the contact sensor readings to string format.
+- *Print Text*: Prints the string readings to console. In the **Property** tab, set *Log Level* to *Warning* so that messages are visible in the terminal or console by default.
 
 1. Connect the above nodes as follows to print out the contact sensor reading:
-
-   > 
 2. Press the **Play** button on the GUI. If set up correctly, verify that the Isaac Sim internal *Console* reads out the contact sensor’s force output.
 
-   > 
+**Contact sensor visualization**
 
-**Contact Sensor Visualization**
+You can visualize the contact sensor position and radius using the `Isaac xPrim Radius Visualizer Node`. Connect the xPrim input to the contact sensor prim and connect `Tick` to `Exec in`. Then set the radius, color, and line thickness. The contact sensor appears when you press **Play**.
 
-The Contact sensor position and radius can be visualized using the `Isaac xPrim Radius Visualizer Node`, connect the xPrim input to the Contact Sensor Prim, connect `Tick` to `Exec in`. Then insert the correct radius and configure the desired color and line thickness visualization, and the Contact sensor will be visible on **PLAY**.
+**Note**
 
-Note
-
-The spherical region only determines the boundary for contacts that will be accounted for. All contacts still only happen at the surface of the object bounded by the spherical region.
+The spherical region only determines the boundary for contacts that are counted. All contacts still only happen at the surface of the object bounded by the spherical region.
 
 ## Standalone Python
 
-### Creating and Modifying the Contact Sensor
+### Creating and modifying the contact sensor
 
-For the example snippets below, prepare the scene using the following snippet by adding a `PhysicsScene`, `GroundPlane`, and `DynamicCuboid` prim.
-The contact sensor will be attached to the latter.
+For the example snippets below, prepare the scene using the following snippet by adding a `PhysicsScene`, `GroundPlane`, and a `Cube` prim with collision and rigid body physics. Attach the contact sensor to the latter.
 
 ```python
 from isaacsim import SimulationApp
@@ -1775,143 +2817,150 @@ from isaacsim import SimulationApp
 simulation_app = SimulationApp({"headless": False})
 
 import numpy as np
-from isaacsim.core.api.objects import DynamicCuboid
-from isaacsim.core.api.objects.ground_plane import GroundPlane
-from isaacsim.core.api.physics_context import PhysicsContext
+import omni.usd
+from isaacsim.core.experimental.objects import Cube, GroundPlane
+from isaacsim.core.experimental.prims import GeomPrim, RigidPrim
+from pxr import UsdPhysics
 
-PhysicsContext()
-GroundPlane(prim_path="/World/groundPlane", size=10, color=np.array([0.5, 0.5, 0.5]))
-DynamicCuboid(
-    prim_path="/World/Cube",
-    position=np.array([-0.5, -0.2, 1.0]),
-    scale=np.array([0.5, 0.5, 0.5]),
-    color=np.array([0.2, 0.3, 0.0]),
+# Create physics scene
+stage = omni.usd.get_context().get_stage()
+UsdPhysics.Scene.Define(stage, "/World/PhysicsScene")
+
+# Add ground plane and a dynamic cube with collision and rigid body
+GroundPlane("/World/groundPlane", sizes=10, colors=np.array([0.5, 0.5, 0.5]))
+Cube(
+    "/World/Cube",
+    positions=np.array([-0.5, -0.2, 1.0]),
+    scales=np.array([0.5, 0.5, 0.5]),
+    colors=np.array([0.2, 0.3, 0.0]),
 )
+RigidPrim("/World/Cube")
+GeomPrim("/World/Cube", apply_collision_apis=True)
 ```
 
-#### Using Python Command
+#### Using the Python API
 
-Contact sensors can be created with Python using the `IsaacSensorCreateContactSensor` command, with available parameters to set, specified below, with default values. The only required parameter is the parent path.
-
-```python
-import omni.kit.commands
-from pxr import Gf
-
-success, _isaac_sensor_prim = omni.kit.commands.execute(
-    "IsaacSensorCreateContactSensor",
-    path="Contact_Sensor",
-    parent="/World/Cube",
-    sensor_period=1,
-    min_threshold=0.0001,
-    max_threshold=100000,
-    translation=Gf.Vec3d(0, 0, 0),
-)
-```
-
-#### Using Python Wrapper
-
-The contact sensor can also be created using the `isaacsim.sensors.physics.ContactSensor` Python wrapper class. The benefit of using the wrapper class is that it comes with additional helper functions to set the contact sensor properties and retrieve sensor data.
+Contact sensors are created with Python by calling `Contact.create()` (the authoring class) and wrapping the returned authoring object with `ContactSensor` for runtime data access. Available parameters and their defaults are listed below; the path must include the parent prim path.
 
 ```python
 import numpy as np
-from isaacsim.sensors.physics import ContactSensor
+from isaacsim.sensors.experimental.physics import Contact, ContactSensor
 
 sensor = ContactSensor(
-    prim_path="/World/Cube/Contact_Sensor",
-    name="Contact_Sensor",
-    frequency=60,
-    translation=np.array([0, 0, 0]),
-    min_threshold=0,
-    max_threshold=10000000,
-    radius=-1,
+    Contact.create(
+        "/World/Cube/Contact_Sensor",
+        min_threshold=0.0001,
+        max_threshold=100000,
+        translations=np.array([[0.0, 0.0, 0.0]]),
+    )
 )
 ```
 
-Note
+#### Using the Python wrapper
 
-Translation and position cannot both be defined, frequency, and `dt` also cannot both be defined.
-
-Creating a contact sensor can only be done on a prim with a collider API, and it depends on a Contact Report API. Both the command and the wrapper class automatically add a Contact Report API to the parent prim. You can also manually add a Contact Report API to a prim through:
+The contact sensor can also be created by constructing a `Contact` authoring object directly and wrapping it with `ContactSensor` for runtime data access. The `Contact` constructor wraps an existing sensor prim or creates a new one with default attributes; the `ContactSensor` runtime exposes `get_sensor_reading()`, `get_data()`, and `get_raw_data()` for reading sensor output. Property setters (`set_min_threshold` / `set_max_threshold` / `set_radius` / corresponding getters) live on the `Contact` authoring object, accessible as `sensor.contact` after construction.
 
 ```python
 import numpy as np
-from isaacsim.sensors.physics import ContactSensor
+from isaacsim.sensors.experimental.physics import Contact, ContactSensor
 
 sensor = ContactSensor(
-    prim_path="/World/Cube/Contact_Sensor",
-    name="Contact_Sensor",
-    frequency=60,
-    translation=np.array([0, 0, 0]),
-    min_threshold=0,
-    max_threshold=10000000,
-    radius=-1,
+    Contact(
+        "/World/Cube/Contact_Sensor",
+        translations=np.array([[0.0, 0.0, 0.0]]),
+    )
 )
 ```
 
-To modify sensor parameters, you can use built-in class API calls such as `set_frequency`, `set_dt`, or USD attribute API calls.
+**Note**
 
-### Reading Sensor Output
+`translations` (local-frame) and `positions` (world-frame) cannot both be defined — they are mutually exclusive.
+
+Creating a contact sensor requires an enabled rigid-body ancestor. Contact-producing geometry still needs collision APIs. On PhysX, `Contact.create()` applies `PhysxContactReportAPI` on the rigid-body ancestor so PhysX can feed the tensor contact view; on Newton that PhysX-only API is skipped because Newton reports contacts through the tensor backend directly. You can also manually add a Contact Report API to a prim (PhysX only) through:
+
+```python
+stage = omni.usd.get_context().get_stage()
+parent_prim = stage.GetPrimAtPath("/World/Cube")
+contact_report = PhysxSchema.PhysxContactReportAPI.Apply(parent_prim)
+# Set a minimum threshold for the contact report to zero
+contact_report.CreateThresholdAttr(0.0)
+```
+
+To modify sensor parameters at runtime, use the authoring object exposed via `sensor.contact`: `sensor.contact.set_min_threshold(value)`, `sensor.contact.set_max_threshold(value)`, `sensor.contact.set_radius(value)`. The previous shorthand methods on `ContactSensor` itself were removed in 3.0.0 — call them on `sensor.contact`.
+
+### Reading sensor output
 
 The contact sensors are created dynamically on **Play**. Moving the sensor prim while the simulation is running invalidates the sensor. If you need to make hierarchical changes to the contact sensor like changing its rigid body parent, stop the simulator, make the changes, and then restart the simulation.
 
-There are also three methods for reading the sensor output:
+There are three methods for reading the sensor output:
 
-* using `get_sensor_reading()` in the sensor interface (recommended)
-* `get_current_frame()` in the contact sensor Python class
-* the OmniGraph node `Isaac Read Contact Sensor`
+- `ContactSensor.get_sensor_reading()` — returns the cached `ContactSensorReading`
+- `ContactSensor.get_data()` — returns a structured dictionary
+- OmniGraph node `Isaac Read Contact Sensor`
 
-The following snippets assume you have created a `/World/Cube` prim and contact sensor prim using one of the two snippets [above](#isaacsim-sensors-physics-contact-standalone-python-create-modify).
+The following snippets assume you have created a `/World/Cube` prim and contact sensor prim using one of the two snippets [above](Sensors.md).
 
-**get\_sensor\_reading(sensor\_path, use\_latest\_data = False)**
+**ContactSensor.get_sensor_reading()**
 
-The get sensor reading function takes in two parameters, the `prim_path` to any contact sensor prim and it uses the latest data flag (optional) for retrieving the data point from the current physics step if the sensor is running at a slower rate than physics rate.
-The function returns an `CsSensorReading` object, which contains `is_valid`, `time`, `value`, and `in_contact`.
+Returns a `ContactSensorReading` with `is_valid`, `time`, `value` (force magnitude), and `in_contact`.
 
 Sample usage to get the reading from the current frame:
 
 ```python
-from isaacsim.sensors.physics import _sensor
+from isaacsim.sensors.experimental.physics import ContactSensor
 
-_contact_sensor_interface = _sensor.acquire_contact_sensor_interface()
-_contact_sensor_interface.get_sensor_reading("/World/Cube/Contact_Sensor", use_latest_data=True)
+sensor = ContactSensor("/World/Cube/Contact_Sensor")
+sensor.get_sensor_reading()
 ```
 
-**get\_current\_frame()**
+**ContactSensor.get_data()**
 
-The `get_current_frame()` function is a wrapper around `get_sensor_reading(path_to_current_sensor)` function and `get_contact_sensor_raw_data`, and it is also a member function of the ContactSensor class. This function returns a dictionary with `in_contact`, `force`, `number_of_contacts`, `time`, `body0`, `body1`, `position`, `normal`, `impulse`, `contacts`, and `physics_step` as `keys` for the IMU measurement.
-The `get_current_frame()` function uses the default parameters of `get_sensor_reading`, so it gives you the sensor measurement at reading time.
+The `get_data()` member function on the `ContactSensor` runtime class returns a structured dictionary with `time`, `physics_step`, `in_contact`, `force`, and `number_of_contacts`. Internally it calls `get_sensor_reading()` for the contact state and `get_raw_data()` to compute `number_of_contacts`. When `add_raw_contact_data_to_frame()` has been called, the dictionary additionally contains a `contacts` list whose entries provide `body0`, `body1`, `position`, `normal`, and `impulse` per contact point.
 
 Sample usage:
 
 ```python
-from isaacsim.sensors.physics import _sensor
+import numpy as np
+from isaacsim.sensors.experimental.physics import Contact, ContactSensor
 
-_contact_sensor_interface = _sensor.acquire_contact_sensor_interface()
-_contact_sensor_interface.get_sensor_reading("/World/Cube/Contact_Sensor", use_latest_data=True)
+sensor = ContactSensor(
+    Contact(
+        "/World/Cube/Contact_Sensor",
+        translations=np.array([[0.0, 0.0, 0.0]]),
+    )
+)
+
+value = sensor.get_data()
+print(value)
 ```
 
-**get\_contact\_sensor\_raw\_data()**
+**ContactSensor.get_raw_data()**
 
-The contact sensor raw data will output a list of raw contact API data `CsRawData`, which contains `time`, `dt`, `body0`, `body1`, `position`, `normal`, and `impulse`. The raw data disregards sensor thresholds. Contacts with the parent body below the force threshold appear here even though they are discarded in the processed sensor reading `CsSensorReading`.
+Returns a list of raw contact records (one per contact event in the current physics step). Each record contains `time`, `dt`, `body0`, `body1`, `position`, `normal`, and `impulse`. Raw data disregards the sensor’s `min_threshold`/`max_threshold` filtering: contacts that fall below the threshold are still reported here, even though they would be discarded by the filtered `ContactSensorReading`. To pass through to a frame call instead, enable the `contacts` list with `ContactSensor.add_raw_contact_data_to_frame()`.
 
 ```python
-from isaacsim.sensors.physics import _sensor
+from isaacsim.sensors.experimental.physics import ContactSensor
 
-_contact_sensor_interface = _sensor.acquire_contact_sensor_interface()
-_contact_sensor_interface.get_sensor_reading("/World/Cube/Contact_Sensor", use_latest_data=True)
+sensor = ContactSensor("/World/Cube/Contact_Sensor")
+raw_data = sensor.get_raw_data()
+print(str(raw_data))
 ```
 
-Warning
+### API documentation
 
-This function is deprecated and will be replaced in a future release.
+Deprecated since version 6.0: The `isaacsim.sensors.physics` extension is deprecated. Use `isaacsim.sensors.experimental.physics.ContactSensor` instead.
 
-### API Documentation
-
-See the [API Documentation](../py/source/extensions/isaacsim.sensors.physics/docs/index.html) for complete usage information.
+See the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the current API and [isaacsim.sensors.physics API Documentation (deprecated)](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.physics/docs/index.html) for the deprecated API.
 
 ---
 
-# Effort Sensor
+<!-- page: sensors/isaacsim_sensors_physics_effort | Effort sensor -->
+
+# Effort sensor
+
+Tool Reference
+
+Deprecated since version 6.0: The `isaacsim.sensors.physics` Effort Sensor extension is deprecated. Use `isaacsim.sensors.experimental.physics.EffortSensor` instead. See the [API Documentation](Sensors.md) section below for links.
 
 The effort sensor in Isaac Sim tracks the torque or force applied to individual joints. Torque is measured for revolute joints and magnitude of force is measured for linear joints.
 
@@ -1919,116 +2968,115 @@ See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a co
 
 ## GUI
 
-### Scene Setup
+### Scene setup
 
 Begin by adding a Simple Articulation to the scene, which can be accessed in the Content Browser.
 
 1. In the *Content Browser*, search for `simple_articulation` or navigate to `Isaac Sim/Robots/IsaacSim/SimpleArticulation/simple_articulation.usd`.
 2. Drag `simple_articulation` onto the *World* prim in the **Stage** UI window on the right hand side to add an instance into the environment.
-3. To drive the revolute joint, in the **Stage** window, select the RevoluteJoint prim at */World/simple\_articulation/Arm/RevoluteJoint*, and scroll down to **Drive** in the **Property** window. Set the target velocity to `90 deg/s`, and stiffness to `0`.
+3. To drive the revolute joint, in the **Stage** window, select the RevoluteJoint prim at */World/simple_articulation/Arm/RevoluteJoint*, and scroll down to **Drive** in the **Property** window. Set the target velocity to `90 deg/s`, and stiffness to `0`.
 
-### Creating and Modifying the Effort Sensor
+### Creating and modifying the effort sensor
 
-The following section describes how to create the effort sensor using the **Script Editor**, opened from **Window > Script Editor**.
-The effort sensor can be created using the `isaacsim.sensors.physics.EffortSensor` Python wrapper class. The benefit of using the wrapper class is that it comes with additional helper functions to set the effort sensor properties and retrieve sensor data.
-
-```python
-import numpy as np
-from isaacsim.sensors.physics import EffortSensor
-
-sensor = EffortSensor(
-    prim_path="/World/simple_articulation/Arm/RevoluteJoint", sensor_period=0.1, use_latest_data=False, enabled=True
-)
-```
-
-To modify sensor parameters, you can change class member variables like `sensor_period`, `use_latest_data`, and `enabled` directly, and for changing the `dof_name` and `buffer_size` for the readings, use the corresponding member functions `update_dof_name` and `change_buffer_size`.
-
-### Reading Sensor Output with Python
-
-**get\_sensor\_reading(self, interpolation\_function = None, use\_latest\_data = False)**
-
-The get sensor reading function takes in two parameters:
-
-* an interpolation function (optional) to use in place of the default linear interpolation function
-* a use latest data flag (optional) for retrieving the data point from the current physics step, if the sensor is running at a slower rate than physics rate
-
-The function will return an `EsSensorReading` object which contains `is_valid`, `time`, and `value`.
-
-After you created the effort sensor, press **PLAY** to start the simulation and call the function below to get the sensor reading for the current frame:
+The following section describes how to create the effort sensor using the **Script Editor**, opened from **Window > Script Editor**. The effort sensor is created by constructing an `isaacsim.sensors.experimental.physics.EffortSensor` directly with the joint prim path. The class exposes `get_sensor_reading()` and `get_data()` for reading sensor output. (Unlike the contact, IMU, and raycast sensors, `EffortSensor` has no separate authoring class because it has no schema-bearing prim of its own.)
 
 ```python
-from isaacsim.sensors.physics import EffortSensor
+from isaacsim.sensors.experimental.physics import EffortSensor
 
-# get sensor reading
-reading = sensor.get_sensor_reading(use_latest_data=True)
+sensor = EffortSensor(path="/World/simple_articulation/Arm/RevoluteJoint", enabled=True)
 ```
 
-Sample usage with custom interpolation function:
+**Note**
+
+The joint prim you pass in **is** the sensor’s prim — `EffortSensor` does not author a separate USD prim in the **Stage** panel on construction. Effort readings become available via `get_sensor_reading()` once the simulation is playing; check `reading.is_valid` after pressing **Play** to confirm the sensor is active.
+
+To modify sensor parameters, change class member variables such as `enabled` directly.
+
+Deprecated since version Isaac: Sim 6.1 `update_dof_name()` and `change_buffer_size()` are deprecated and will be removed in Isaac Sim 7.0. To measure a different joint, construct a new `EffortSensor` with the target joint path.
+
+### Reading sensor output with Python
+
+There are two methods for reading the sensor output:
+
+- `EffortSensor.get_sensor_reading()` — returns an `EffortSensorReading` object with `is_valid`, `time`, and `value`.
+- `EffortSensor.get_data()` — returns a structured dictionary with `value`, `is_valid`, `time`, and `physics_step`.
+
+After you create the effort sensor, press **Play** to start the simulation and call the function below to get the sensor reading for the current frame:
+
+**EffortSensor.get_sensor_reading()**
 
 ```python
-from isaacsim.sensors.physics import EffortSensor
-
-# Input Param: List of past EsSensorReading, time of the expected sensor reading
-def interpolation_function(data, time):
-    interpolated_reading = EsSensorReading()
-    # do interpolation
-    return interpolated_reading
-
-# get sensor readings
-reading = sensor.get_sensor_reading(interpolation_function)
+reading = sensor.get_sensor_reading()
 ```
 
-### OmniGraph Workflow
+**EffortSensor.get_data()**
 
-To set up the OmniGraph to create the effort sensor and collect readings from it.
+```python
+frame = sensor.get_data()
+print(f"Effort: {frame['value']}, valid: {frame['is_valid']}, time: {frame['time']}")
+```
+
+### OmniGraph workflow
+
+Set up OmniGraph to create the effort sensor and collect readings from it:
 
 1. Create the new action graph by navigating to **Window > Graph Editors > Action Graph**, and selecting **New Action Graph** in the new tab that opens.
+
 2. Add the following nodes to the graph:
 
-   > * **On Playback Tick**: Executes the graph nodes every simulation timestep.
-   > * **Isaac Read Effort Node**: Reads the effort sensor. In the **Property** tab, set Effort Prim to the exact joint of measurement. For example */World/simple\_articulation/Arm/RevoluteJoint* in `simple_articulation.usd`.
-   > * **To String**: Converts the effort sensor readings to string format.
-   > * **Print Text**: Prints the string readings to console. In the **Property** tab, set Log Level to *Warning* so that messages are visible in the terminal/console by default. Additionally, check *To Screen* to print directly to screen.
+   - **On Playback Tick**: Executes the graph nodes every simulation timestep.
+   - **Isaac Read Effort Node**: Reads the effort sensor. In the **Property** tab, set Effort Prim to the exact joint of measurement. For example */World/simple_articulation/Arm/RevoluteJoint* in `simple_articulation.usd`.
+   - **To String**: Converts the effort sensor readings to string format.
+   - **Print Text**: Prints the string readings to console. In the **Property** tab, set *Log Level* to *Warning* so that messages are visible in the terminal/console by default. Additionally, check *To Screen* to print directly to screen.
 
-Connect the above nodes as follows to print out the effort sensor reading:
+Connect the nodes as follows to print the effort sensor reading:
 
-Note
+**Note**
 
 Configure the joints to the correct axis to get the expected readings.
 
-## API Documentation
+## API documentation
 
-See the [API Documentation](../py/source/extensions/isaacsim.sensors.physics/docs/index.html) for complete usage information.
+Deprecated since version 6.0: The `isaacsim.sensors.physics` extension is deprecated. Use `isaacsim.sensors.experimental.physics.EffortSensor` instead.
+
+See the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the current API and [isaacsim.sensors.physics API Documentation (deprecated)](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.physics/docs/index.html) for the deprecated API.
 
 ---
 
-# IMU Sensor
+<!-- page: sensors/isaacsim_sensors_physics_imu | IMU sensor -->
 
-The IMU sensor in Isaac Sim tracks the motion of the body and outputs simulated accelerometer and gyroscope readings.
-Like real IMU sensors, simulated IMUs gives acceleration and angular velocity measurements in local `x, y, z` axis with stage units.
+# IMU sensor
+
+Tool Reference
+
+Deprecated since version 6.0: The `isaacsim.sensors.physics` IMU Sensor extension is deprecated. Use `isaacsim.sensors.experimental.physics.IMUSensor` instead. See the [API Documentation](Sensors.md) section below for links.
+
+The IMU sensor in Isaac Sim tracks body motion and outputs simulated accelerometer and gyroscope readings. Like real IMU sensors, simulated IMUs give acceleration and angular velocity measurements in the local `x, y, z` axes with stage units.
 
 See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
-**IMU Sensor Properties**
+**IMU sensor properties**
 
-1. `enabled` parameter determines if the sensor is running or note.
-2. `sensor period` parameter specifies the time in between sensor measurement. A sensor period that’s lower than the physics delta time will always output the latest physics data. The sensor frequency cannot go beyond the physics frequency.
-3. `angularVelocityFilterWidth` parameter species the size of the angular velocity rolling average. Increasing this parameter will result in smoother angular velocity output.
-4. `linearAccelerationFilterWidth` parameter species the size of the linear acceleration rolling average. Increasing this parameter will result in smoother linear acceleration output.
-5. `orientationFilterWidth` parameter species the size of the orientation rolling average. Increasing this parameter will result in smoother orientation output.
+1. `enabled` parameter determines if the sensor is running or not.
+2. `sensorPeriod` parameter specifies the time in between sensor measurement. **Deprecated** since `isaacsim.robot.schema` 6.2.0 — only used by the deprecated `isaacsim.sensors.physics` extension. The new `isaacsim.sensors.experimental.physics` extension reads every physics step.
+3. `angularVelocityFilterWidth` parameter specifies the size of the angular velocity rolling average. Increasing this parameter smooths angular velocity output.
+4. `linearAccelerationFilterWidth` parameter specifies the size of the linear acceleration rolling average. Increasing this parameter smooths linear acceleration output.
+5. `orientationFilterWidth` parameter specifies the size of the orientation rolling average. Increasing this parameter smooths orientation output.
 
 The size of the data buffer used in interpolation is two times the max of the filter width or 20, whichever is greater.
 
+For the full USD attribute definitions, see the [IMU Sensor schema reference](Omniverse_and_USD.md).
+
 ## GUI
 
-### Creating and Modifying the IMU
+### Creating and modifying the IMU
 
-Assuming there is a prim present in the scene to which you want to add an IMU sensor, the following steps will let you create and modify an IMU sensor:
+To create and modify an IMU sensor, start with a prim in the scene that you want to attach the sensor to:
 
 1. To create a Physics Scene, go to the top Menu Bar and click **Create > Physics > Physics Scene**. Verify that you have a `PhysicsScene` [Prim](Glossary.md) in the [Stage](Glossary.md) panel on the right.
 2. To create an IMU, left click on the prim to attach the IMU on the stage, then go to the top Menu Bar and click **Create > Sensors > Imu Sensor**.
 3. To change the position and orientation of the IMU, left click on the `Imu_Sensor` prim, then modify the **Transform** properties under the **Property** tab.
-4. To change other IMU properties, expand the **Raw USD Properties** section, and properties such as filter width, enable/disable sensor, and sensor period will be available to modify.
+4. To change other IMU properties, expand the **Raw USD Properties** section and modify properties such as filter width, enable/disable sensor, and sensor period.
 
 ### IMU Example
 
@@ -2038,63 +3086,58 @@ To run the IMU example:
 2. Click **Robotics Examples** > **Sensors** > **IMU Sensor** > **Load Scene**.
 3. Verify that you have a window containing each axis of the accelerometer and gyro readings being displayed.
 4. Press the **Open Source Code** button to view the source code. The source code illustrates how to load an Ant body into the scene and then add the sensor to it using the Python API.
-5. Press the **PLAY** button to begin simulating.
+5. Press the **Play** button to begin simulating.
 6. Press `SHIFT + LEFT_CLICK` over the ant to drag it around and see changes in the readings.
 
-### OmniGraph Workflow
+### OmniGraph workflow
 
-The following is a tutorial on using OmniGraph to interact with the IMU Sensor.
+The following tutorial shows how to use OmniGraph to interact with the IMU sensor.
 
-#### Scene Setup
+#### Scene setup
 
-Begin by adding a Simple Articulation to the scene. The articulation file can be accessed through a [Omniverse Nucleus](Glossary.md) server in the content window.
-Connecting to this server allows allows you to access the library of Isaac Sim robots, sensors, and environments.
+Begin by adding a Simple Articulation to the scene. Access the articulation file through a [Omniverse Nucleus](Glossary.md) server in the content window. Connecting to this server gives you access to the library of Isaac Sim robots, sensors, and environments.
 
 After connecting to the server:
 
 1. Navigate to `Robots/IsaacSim/SimpleArticulation/simple_articulation.usd` in the **Content Browser**.
 2. Drag `simple_articulation` onto the *World* prim in the **Stage** UI window on the right hand side to add an instance into the environment.
-3. To drive the revolute joint, in the **Stage** window, select the RevoluteJoint prim at */World/simple\_articulation/Arm/RevoluteJoint*, and scroll down to **Drive** in the **Property** window. Set the target velocity to `90 deg/s` and stiffness to `0`.
+3. To drive the revolute joint, in the **Stage** window, select the RevoluteJoint prim at */World/simple_articulation/Arm/RevoluteJoint*, and scroll down to **Drive** in the **Property** window. Set the target velocity to `90 deg/s` and stiffness to `0`.
 
 To add an IMU sensor to your robot and collect some data:
 
-1. In the **Stage** tab, navigate to the */World/simple\_articulation/Arm* prim and select it.
+1. In the **Stage** tab, navigate to the */World/simple_articulation/Arm* prim and select it.
 2. Add the sensor to the prim by **Create > Sensors > Imu Sensor**.
 3. The newly added IMU sensor can be viewed by hitting the **+** button next to the Arm prim.
 
-Note
+**Note**
 
-In general, sensors must be added to rigid body prims to correctly report data. The prims in this robot are already rigid bodies, so nothing must be done for this case.
+In general, sensors must be added to rigid body prims to correctly report data. The prims in this robot are already rigid bodies, so no extra setup is required for this case.
 
-#### OmniGraph Setup
+#### OmniGraph setup
 
 To set up the OmniGraph to collect readings from this sensor:
 
 1. Create the new action graph by navigating to **Window > Graph Editors > Action Graph**, and selecting **New Action Graph** in the new tab that opens.
 2. Add the following nodes to the graph, and set their properties as follows:
 
-> * **On Playback Tick**: Executes the graph nodes every simulation timestep.
-> * **Isaac Read IMU Node**: Reads the IMU sensor. In the **Property** tab, set IMU Prim to */World/simple\_articulation/Arm/Imu\_Sensor*, to point to the location of the IMU sensor prim. Select **read gravity** to read gravitational acceleration.
-> * **To String**: Converts the IMU readings to string format.
-> * **Print Text**: Prints the string readings to console. In the **Property** tab, set **Log Level** to **Warning** so that messages are visible in the terminal/console by default.
+- **On Playback Tick**: Executes the graph nodes every simulation timestep.
+- **Isaac Read IMU Node**: Reads the IMU sensor. In the **Property** tab, set *IMU Prim* to */World/simple_articulation/Arm/Imu_Sensor*, to point to the location of the IMU sensor prim. Select **read gravity** to output specific force, what an accelerometer measures. See [read_gravity](Sensors.md), which is deprecated.
+- **To String**: Converts the IMU readings to string format.
+- **Print Text**: Prints the string readings to console. In the **Property** tab, set **Log Level** to **Warning** so that messages are visible in the terminal/console by default.
 
 1. Connect the above nodes as follows to print out the IMU sensor reading:
-
-   > 
 2. Press the **Play** button on the GUI. If set up correctly, verify that the Isaac Sim internal *Console* reads out the IMU sensor’s angular velocity.
-
-   > 
 
 ## Standalone Python
 
-### Creating and Modifying the IMU
+### Creating and modifying the IMU
 
 There are two ways to create an IMU Sensor in Python:
 
-* using a command
-* using the wrapper class
+- Use the `IMU.create()` authoring class method, then wrap with `IMUSensor` for runtime reads.
+- Use the `IMU` authoring class constructor directly, then wrap with `IMUSensor`.
 
-This section provides snippets to be executed using standalone Python; these snippets are intended as a references, and must be modified to suit your purposes. The following snippet adds a ground plane, cube prim, and physics scene to an Isaac Sim scene, which are required for the reference snippets further below to work correctly.
+This section provides snippets to execute with standalone Python. Modify them to suit your use case. The following snippet adds a ground plane, cube prim with collision and rigid body physics, and physics scene to an Isaac Sim scene. The reference snippets below require these objects.
 
 ```python
 from isaacsim import SimulationApp
@@ -2102,271 +3145,582 @@ from isaacsim import SimulationApp
 simulation_app = SimulationApp({"headless": False})
 
 import numpy as np
-from isaacsim.core.api.objects import DynamicCuboid
-from isaacsim.core.api.objects.ground_plane import GroundPlane
-from isaacsim.core.api.physics_context import PhysicsContext
+import omni.usd
+from isaacsim.core.experimental.objects import Cube, GroundPlane
+from isaacsim.core.experimental.prims import GeomPrim, RigidPrim
+from pxr import UsdPhysics
 
-PhysicsContext()
-GroundPlane(prim_path="/World/groundPlane", size=10, color=np.array([0.5, 0.5, 0.5]))
-DynamicCuboid(
-    prim_path="/World/Cube",
-    position=np.array([-0.5, -0.2, 1.0]),
-    scale=np.array([0.5, 0.5, 0.5]),
-    color=np.array([0.2, 0.3, 0.0]),
+# Create physics scene
+stage = omni.usd.get_context().get_stage()
+UsdPhysics.Scene.Define(stage, "/World/PhysicsScene")
+
+# Add ground plane and a dynamic cube with collision and rigid body
+GroundPlane("/World/groundPlane", sizes=10, colors=np.array([0.5, 0.5, 0.5]))
+Cube(
+    "/World/Cube",
+    positions=np.array([-0.5, -0.2, 1.0]),
+    scales=np.array([0.5, 0.5, 0.5]),
+    colors=np.array([0.2, 0.3, 0.0]),
 )
+RigidPrim("/World/Cube")
+GeomPrim("/World/Cube", apply_collision_apis=True)
 ```
 
-#### Using Python Command
+#### Using the Python API
 
-You can add an IMU to the cube prim created above using the `IsaacSensorCreateImuSensor` command, as demonstrated in the following snippet. The only required argument is the parent path; the remaining arguments are optional.
-
-```python
-import omni.kit.commands
-from pxr import Gf
-
-success, _isaac_sensor_prim = omni.kit.commands.execute(
-    "IsaacSensorCreateImuSensor",
-    path="imu_sensor",
-    parent="/World/Cube",
-    sensor_period=1,
-    linear_acceleration_filter_size=10,
-    angular_velocity_filter_size=10,
-    orientation_filter_size=10,
-    translation=Gf.Vec3d(0, 0, 0),
-    orientation=Gf.Quatd(1, 0, 0, 0),
-)
-```
-
-#### Using Python Wrapper
-
-You can add an IMU to the cube prim, created above, using the `isaacsim.sensors.physics.IMUSensor` Python wrapper class, as demonstrated in the following snippet. The benefit of using the wrapper class over the command is that it comes with additional helper functions to set the IMU sensor properties and retrieve sensor data.
+You can add an IMU to the cube prim created above using `IMU.create()` and then wrap it with `IMUSensor` for runtime data access, as demonstrated in the following snippet. The path must include the parent prim path; the remaining arguments are optional.
 
 ```python
 import numpy as np
-from isaacsim.sensors.physics import IMUSensor
+from isaacsim.sensors.experimental.physics import IMU, IMUSensor
 
-IMUSensor(
-    prim_path="/World/Cube/Imu",
-    name="imu",
-    frequency=60,  # or, dt=1./60
-    translation=np.array([0, 0, 0]),  # or, position=np.array([0, 0, 0]),
-    orientation=np.array([1, 0, 0, 0]),
-    linear_acceleration_filter_size=10,
-    angular_velocity_filter_size=10,
-    orientation_filter_size=10,
+sensor = IMUSensor(
+    IMU.create(
+        "/World/Cube/imu_sensor",
+        linear_acceleration_filter_size=10,
+        angular_velocity_filter_size=10,
+        orientation_filter_size=10,
+        translations=np.array([[0.0, 0.0, 0.0]]),
+        orientations=np.array([[1.0, 0.0, 0.0, 0.0]]),
+    )
 )
 ```
 
-Note
+#### Using the Python wrapper
 
-`translation` and `position` cannot both be provided as input arguments. `frequency` and `dt` also cannot both be provided as input arguments.
-The `IMUSensor` Python API documentation specifies the usage of each input argument.
+You can also add an IMU to the cube prim, created above, by constructing an `IMU` authoring object directly and wrapping it with `IMUSensor` for runtime data access, as demonstrated in the following snippet. The `IMU` constructor wraps an existing sensor prim or creates a new one with default attributes; the `IMUSensor` runtime then exposes `get_sensor_reading()` and `get_data()` for reading sensor output. Modify USD attributes (e.g., filter widths) via the authoring object reachable as `sensor.imu` after construction.
 
-To modify sensor parameters, you can use built-in class API calls such as `set_frequency`, `set_dt`, or USD attribute API calls.
+```python
+import numpy as np
+from isaacsim.sensors.experimental.physics import IMU, IMUSensor
 
-### Reading Sensor Output
+IMUSensor(
+    IMU(
+        "/World/Cube/Imu",
+        translations=np.array([[0.0, 0.0, 0.0]]),  # or, positions=np.array([[0.0, 0.0, 0.0]]),
+        orientations=np.array([[1.0, 0.0, 0.0, 0.0]]),
+        linear_acceleration_filter_size=10,
+        angular_velocity_filter_size=10,
+        orientation_filter_size=10,
+    )
+)
+```
 
-The sensors are created dynamically on PLAY. Moving the sensor prim while the simulation is running will invalidate the sensor. If you need to make hierarchical changes to the IMU like changing its rigid body parent, stop the simulator, make the changes, and then restart the simulation.
+**Note**
 
-There are also three methods for reading the sensor output:
+`translations` and `positions` cannot both be provided as input arguments — they are mutually exclusive (local-frame vs world-frame). The `IMUSensor` Python API documentation specifies the usage of each input argument.
 
-* using `get_sensor_reading()` in the sensor interface
-* `get_current_frame()` in the IMU Python class
-* OmniGraph node `Isaac Read IMU Node`
+To set filter widths at construction time, pass them to `IMU.create()` (or `IMU(path, ...)`) — see the snippet above. To modify them after construction, set the underlying USD attributes (`linearAccelerationFilterWidth`, `angularVelocityFilterWidth`, `orientationFilterWidth`) on the sensor prim — the prim is reachable as `sensor.imu.prims[0]`. Filter widths are captured by the C++ runtime when the sensor is created at simulation start; stop and restart the simulation to pick up changes. The `IMUSensor` reads every physics step.
 
-The following snippets assume you have created a `/World/Cube` prim and IMU sensor prim using one of the two snippets [above](#isaacsim-sensors-physics-imu-standalone-python-create-modify).
+### Reading sensor output
 
-**get\_sensor\_reading(sensor\_path, interpolation\_function = None, use\_latest\_data = False, read\_gravity = True)**
+The sensors are created dynamically on **Play**. Moving the sensor prim while the simulation is running invalidates the sensor. If you need to make hierarchical changes to the IMU, such as changing its rigid body parent, stop the simulator, make the changes, and then restart the simulation.
 
-The `get_sensor_reading` function takes in three parameters:
+There are three methods for reading the sensor output:
 
-* the `prim_path` to any IMU sensor prim
-* an interpolation function (optional) to use in place of the default linear interpolation function
-* the `useLatestValue` flag (optional) for retrieving the data point from the current physics step if the sensor is running at a slower rate than physics rate
+- `IMUSensor.get_sensor_reading(read_gravity=True)` — returns the raw C++ struct directly
+- `IMUSensor.get_data(read_gravity=True)` — returns a structured dictionary
+- OmniGraph node `Isaac Read IMU Node`
 
-The function will return an `IsSensorReading` object, which has `is_valid`, `time`, `lin_acc_x`, `lin_acc_y`, `lin_acc_z`, `ang_vel_x`, `ang_vel_y`, `ang_vel_z`, and `orientation` properties.
+Deprecated since version 6.1: `read_gravity`, and the `readGravity` input on `Isaac Read IMU Node`, are deprecated and still honored. The IMU is settling on the specific force a real accelerometer reports, so plan on the `read_gravity=True` default. `Isaac Compute Odometry Node`’s `globalLinearAcceleration` output is also gravity-free, but it is not a drop-in replacement: it reports world-frame acceleration of the tracked body rather than sensor-frame acceleration at the IMU prim.
+
+`read_gravity=True` reports specific force, what an accelerometer measures: `+g` at rest and `0` in free fall. `read_gravity=False` reports the body’s coordinate acceleration: `0` at rest and `-g` in free fall. `g` lands on whichever sensor axis opposes gravity, and is in stage linear units per second squared — `9.81` on a metre stage, `981` on a centimetre one.
+
+The reading models an accelerometer at the body origin, so it excludes the lever-arm terms a sensor mounted away from that origin would see on a rotating body.
+
+The following snippets assume you have created a `/World/Cube` prim and IMU sensor prim using one of the two snippets [above](Sensors.md).
+
+**IMUSensor.get_sensor_reading(read_gravity=True)**
+
+Returns an `ImuSensorReading` C++ struct exposing `is_valid`, `time`, `linear_acceleration_x`/`_y`/`_z`, `angular_velocity_x`/`_y`/`_z`, and `orientation_w`/`_x`/`_y`/`_z` properties. The sensor reads the C++ backend every physics step. A valid reading is a fresh struct on every call; an invalid one (`is_valid` is `False`) is a shared placeholder, so check `is_valid` before retaining it.
 
 Sample usage to get the reading from the current physics step with gravitational effects:
 
 ```python
-from isaacsim.sensors.physics import _sensor
+from isaacsim.sensors.experimental.physics import IMUSensor
 
-_imu_sensor_interface = _sensor.acquire_imu_sensor_interface()
-_imu_sensor_interface.get_sensor_reading("/World/Cube/Imu", use_latest_data=True, read_gravity=True)
+sensor = IMUSensor("/World/Cube/Imu")
+sensor.get_sensor_reading(read_gravity=True)
 ```
 
-Sample usage with custom interpolation function without gravitational effects:
+Sample usage without gravitational effects:
 
 ```python
-from isaacsim.sensors.physics import _sensor
+from isaacsim.sensors.experimental.physics import IMUSensor
 
-_imu_sensor_interface = _sensor.acquire_imu_sensor_interface()
-_imu_sensor_interface.get_sensor_reading("/World/Cube/Imu", use_latest_data=True, read_gravity=True)
+sensor = IMUSensor("/World/Cube/Imu")
+sensor.get_sensor_reading(read_gravity=False)
 ```
 
-Note
+**IMUSensor.get_data(read_gravity=True)**
 
-When custom interpolation is used and the read gravity flag is enabled, the sensor will pass raw acceleration measurements to the custom interpolation function and apply gravitational transforms after.
+The `get_data()` member function on the `IMUSensor` runtime class wraps `get_sensor_reading()` and returns a dictionary with `time`, `physics_step`, `linear_acceleration` (`np.ndarray` shape `(3,)`), `angular_velocity` (`np.ndarray` shape `(3,)`), and `orientation` (`np.ndarray` shape `(4,)`, `wxyz`). It accepts the same [read_gravity](Sensors.md) argument.
 
-**get\_current\_frame(read\_gravity = True)**
+**Note**
 
-The `get_current_frame()` function is a wrapper around `get_sensor_reading(path_to_current_sensor)` function and a member function of the IMU class. This function returns a dictionary with `lin_acc`, `ang_vel`, `orientation`, `time`, and `physics_step` as `keys` for the Contact measurement.
-The `get_current_frame()` function uses the default parameters of `get_sensor_reading`, so it utilizes linear interpolation and last sensor reading at reading time.
+Every call returns an independent frame, so results can be held and compared. Use `get_sensor_reading()` where the per-call allocation matters. The frame is refreshed only on a valid reading and carries no validity flag, so check `is_valid` on `get_sensor_reading()` to tell fresh data from stale.
 
 Sample usage:
 
 ```python
 import numpy as np
-from isaacsim.sensors.physics import IMUSensor
+from isaacsim.sensors.experimental.physics import IMU, IMUSensor
 
 sensor = IMUSensor(
-    prim_path="/World/Cube/Imu",
-    name="imu",
-    frequency=60,
-    translation=np.array([0, 0, 0]),
-    orientation=np.array([1, 0, 0, 0]),
-    linear_acceleration_filter_size=10,
-    angular_velocity_filter_size=10,
-    orientation_filter_size=10,
+    IMU(
+        "/World/Cube/Imu",
+        translations=np.array([[0.0, 0.0, 0.0]]),
+        orientations=np.array([[1.0, 0.0, 0.0, 0.0]]),
+        linear_acceleration_filter_size=10,
+        angular_velocity_filter_size=10,
+        orientation_filter_size=10,
+    )
 )
 
-value = sensor.get_current_frame()
+value = sensor.get_data()
 print(value)
 ```
 
-### API Documentation
+### API documentation
 
-See the [API Documentation](../py/source/extensions/isaacsim.sensors.physics/docs/index.html) for complete usage information.
+Deprecated since version 6.0: The `isaacsim.sensors.physics` extension is deprecated. Use `isaacsim.sensors.experimental.physics.IMUSensor` instead.
+
+See the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the current API and [isaacsim.sensors.physics API Documentation (deprecated)](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.physics/docs/index.html) for the deprecated API.
 
 ---
 
-# Proximity Sensor
+<!-- page: sensors/isaacsim_sensors_physics_joint_state | Joint state sensor -->
 
-The Proximity Sensor is a wrapper around a physics callback that can be attached to any prim in the scene. During simulation execution,
-the sensor will record collisions between the prim it’s attached to and other prims in the scene each frame; that data can be accessed
-using a callback function.
+# Joint state sensor
+
+Tool Reference
+
+The joint state sensor reads the full per-DOF state of an articulation in a single call: positions, velocities, and efforts for every degree of freedom, plus the DOF names and per-DOF type (revolute or prismatic). It is analogous to a ROS 2 `JointState` message and is backed by the C++ `IJointStateSensor` Carbonite interface in the `isaacsim.sensors.experimental.physics` extension.
+
+Unlike the per-joint [Effort Sensor](Sensors.md), a single joint state sensor returns data for the entire articulation. The sensor is attached to the articulation root prim, not to an individual joint.
+
+See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
+
+**Joint state sensor properties**
+
+1. `enabled` instance attribute determines whether the sensor returns data. When `False`, `get_sensor_reading()` and `get_data()` return invalid readings without touching the C++ backend.
+2. The sensor binds to a single articulation root path provided at construction time. To re-target the sensor to a different articulation, construct a new `JointStateSensor`.
+
+The `JointStateSensor` reads every physics step.
 
 ## Standalone Python
 
-Execute the following script using `python.sh`. This will create a scene with two cubes, attaching a proximity sensor to one of the cubes.
-At the start of the simulation, the two cubes will overlap and then move apart; the callback function in the script will print the proximity
-sensor’s output to the screen.
+### Creating the joint state sensor
+
+The following snippet adds a Simple Articulation reference and creates a `JointStateSensor` bound to the articulation root. The articulation must already be in the stage when the sensor is constructed.
 
 ```python
-import numpy as np
-from isaacsim import SimulationApp
+from isaacsim.sensors.experimental.physics import JointStateSensor
 
-simulation_app = SimulationApp({"headless": False})
-
-import carb
-import omni
-from isaacsim.core.api.objects import DynamicCuboid, GroundPlane
-from isaacsim.core.api.world import World
-from isaacsim.core.utils.extensions import enable_extension
-from isaacsim.core.utils.prims import get_prim_at_path
-from pxr import Sdf, UsdLux
-
-# Set up scene
-world = World()
-ground_plane = GroundPlane("/World/GroundPlane")
-
-# Add lighting
-stage = omni.usd.get_context().get_stage()
-distantLight = UsdLux.DistantLight.Define(stage, Sdf.Path("/DistantLight"))
-distantLight.CreateIntensityAttr(500)
-
-# Add cubes
-cube_1 = DynamicCuboid(
-    prim_path="/cube_1",
-    name="cube_1",
-    position=np.array([0.4, 0, 5.0]),
-    scale=np.array([1, 1, 1]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
-)
-
-cube_2 = DynamicCuboid(
-    prim_path="/cube_2",
-    name="cube_2",
-    position=np.array([-0.4, 0, 5.0]),
-    scale=np.array([1, 1, 1]),
-    size=1.0,
-    color=np.array([0, 0, 255]),
-)
-
-# Enable isaacsim.sensors.physx extension
-enable_extension("isaacsim.sensors.physx")
-simulation_app.update()
-
-# Attach sensor to cube 1
-from isaacsim.sensors.physx import ProximitySensor, clear_sensors, register_sensor
-
-s = ProximitySensor(cube_1.prim)
-register_sensor(s)
-
-# Add callback to print proximity sensor data
-def print_proximity_sensor_data_on_update(_):
-    data = s.get_data()
-    if "/cube_2" in data:
-        # /cube_1 is colliding with /cube_2
-        distance = data["/cube_2"]["distance"]
-        duration = data["/cube_2"]["duration"]
-        carb.log_warn(f"distance: {distance}, duration: {duration}")
-
-# Play simulation
-world.add_physics_callback("print_sensor_data", print_proximity_sensor_data_on_update)
-simulation_app.update()
-simulation_app.update()
-world.play()
-
-for i in range(100):
-    # Run with a fixed step size
-    world.step(render=True)
+sensor = JointStateSensor(path="/World/simple_articulation", enabled=True)
 ```
 
-Example proximity sensor output is shown below; there might be small numerical differences in your output run-to-run.
+**Note**
+
+The articulation root prim you pass in **is** the sensor’s prim — `JointStateSensor` does not author a separate USD prim in the **Stage** panel on construction. DOF readings become available via `get_sensor_reading()` once the simulation is playing; check `reading.is_valid` after pressing **Play** to confirm the sensor is active.
+
+### Reading sensor output
+
+The sensor is created dynamically on **Play**. Moving or replacing the articulation root prim while the simulation is running invalidates the sensor; stop the simulator, make the changes, and restart.
+
+There are two methods for reading the sensor output:
+
+- `JointStateSensor.get_sensor_reading()` — returns a `JointStateSensorReading` object with the per-DOF arrays as attributes.
+- `JointStateSensor.get_data()` — returns a structured dictionary with the same data plus `physics_step`, suitable for direct serialization.
+
+**JointStateSensor.get_sensor_reading()**
+
+Returns a `JointStateSensorReading` exposing `is_valid`, `time`, `dof_names` (`list[str]`), `positions` / `velocities` / `efforts` (`np.ndarray` of length `dof_count`), `dof_types` (`np.ndarray` of `uint8`: `0 = revolute`, `1 = prismatic`), and `stage_meters_per_unit`.
 
 ```python
-distance: 0.8995118804137266, duration: 0.03952527046203613
-distance: 0.9490971672498862, duration: 0.04244112968444824
-distance: 0.9978315307718298, duration: 0.045195579528808594
-distance: 1.0952793930211249, duration: 0.00010466575622558594
-distance: 1.0952880909233123, duration: 0.004382610321044922
-distance: 1.0952874949586842, duration: 0.008539199829101562
-distance: 1.095288806188406, duration: 0.012722015380859375
+reading = sensor.get_sensor_reading()
+if reading.is_valid:
+    for name, pos, vel, eff in zip(reading.dof_names, reading.positions, reading.velocities, reading.efforts):
+        print(f"{name}: pos={pos:.4f} vel={vel:.4f} eff={eff:.4f}")
 ```
 
-After the cubes land, the scene will look like below:
+**JointStateSensor.get_data()**
+
+Returns a dictionary with keys `dof_names`, `positions`, `velocities`, `efforts`, `dof_types`, `stage_meters_per_unit`, `is_valid`, `time`, and `physics_step`. The numpy arrays in this dict are the same objects exposed by `get_sensor_reading()`; the dict form simply makes the data easier to log, plot, or pass to downstream consumers.
+
+```python
+frame = sensor.get_data()
+if frame["is_valid"]:
+    print(f"DOFs: {frame['dof_names']}")
+    print(f"Positions: {frame['positions']}")
+    print(f"Velocities: {frame['velocities']}")
+    print(f"Efforts: {frame['efforts']}")
+    print(f"Time: {frame['time']}, physics step: {frame['physics_step']}")
+```
+
+## API documentation
+
+See the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the full `JointStateSensor` API.
 
 ---
 
-# PhysX SDK Sensors
+<!-- page: sensors/isaacsim_sensors_physics_raycast | Physics raycast sensor -->
 
-Isaac Sim’s PhysX SDK sensors use raycasts provided by [PhysX SDK](https://nvidia-omniverse.github.io/PhysX/physx/5.3.0/) to measure the range between
-objects in the simulation.
+# Physics raycast sensor
 
-These sensors will output the exact measurements from PhysX SDK. By default, the highest rate that the sensors can output data is the render rate.
+Tool Reference
 
-The PhysX SDK sensors are organized in the isaacsim.sensors.physx extension.
+The physics raycast sensor uses physics raycasts to measure distances between a sensor prim and surrounding geometry. Unlike the fixed-pattern sensors in Isaac Sim, the physics raycast sensor accepts explicit per-ray origin offsets, direction vectors, and optional time offsets, making it suitable for a wide range of configurations, including solid-state sensors, rotating sensors, and beam curtains.
+
+Each physics step, the sensor casts rays from the prim’s world-space position (plus per-ray origin offsets) along the specified directions. When `rayTimeOffsets` are provided, only the subset of rays whose time offsets fall within the current physics step’s time window are fired, producing a sweeping pattern over multiple steps.
+
+See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
+
+**Physics raycast sensor properties**
+
+1. `enabled` parameter determines if the sensor is running or not.
+2. `numRays` (unsigned int) parameter specifies the authoritative ray count. `rayOrigins` and `rayDirections` must each have exactly this many elements. This is set automatically when using `Raycast.create()` or the `Raycast` authoring constructor.
+3. `minRange` parameter specifies the minimum detection range in stage length units. Rays start at `origin + direction * minRange`.
+4. `maxRange` parameter specifies the maximum detection range in stage length units.
+5. `rayOrigins` parameter specifies per-ray origin translations in the sensor’s local coordinate frame.
+6. `rayDirections` parameter specifies per-ray cast direction vectors in the sensor’s local coordinate frame. Vectors are normalized before use.
+7. `rayTimeOffsets` parameter specifies per-ray time offsets in seconds. When provided, the sensor fires only rays whose offsets fall within the current physics step, enabling sweeping patterns. The sweep period is `max(rayTimeOffsets)`.
+8. `outputFrameOfReference` parameter selects the coordinate frame for hit positions and normals. `SENSOR` returns results in the sensor’s local coordinate frame; `WORLD` returns results in world coordinates.
+9. `reportHitPrimPaths` parameter enables resolving the USD prim path of each hit surface.
+
+For the full USD attribute definitions, see the [Raycast Sensor schema reference](Omniverse_and_USD.md).
+
+**Note**
+
+All sensor properties are read once when the simulation starts. Changing attribute values while the simulation is playing has no effect; stop and restart the simulation to pick up changes.
+
+## GUI
+
+### Creating a physics raycast sensor
+
+To create a physics raycast sensor from the GUI:
+
+1. To create a Physics Scene, go to the top Menu Bar and click **Create > Physics > Physics Scene**. Verify that there is now a `PhysicsScene` [Prim](Glossary.md) in the [Stage](Glossary.md) panel on the right.
+2. Optionally select a parent prim in the **Stage** panel.
+3. Go to the top Menu Bar and click **Create > Sensors > Physics Raycast Sensor** and choose one of the preset configurations:
+   - **Solid State Physics Raycast Sensor**: A rectangular grid of rays with configurable horizontal and vertical field of view.
+   - **Rotating Physics Raycast Sensor**: Rays distributed across 360 degrees with time offsets that produce a sweeping pattern at 1 Hz.
+   - **Beam Curtain Physics Raycast Sensor**: Parallel rays spread vertically for proximity detection.
+4. To change the position and orientation of the sensor, select the sensor prim and modify the **Transform** properties under the **Property** tab.
+5. To change sensor properties, expand the **Raw USD Properties** section to modify range, ray geometry, and output frame settings.
+
+### Physics raycast sensor example
+
+To run the physics raycast sensor example:
+
+1. Activate **Robotics Examples** tab from **Windows** > **Examples** > **Robotics Examples**.
+2. Click **Robotics Examples** > **Sensors** > **Physics Raycast Sensor** > **Load Scene**.
+3. Verify that three physics raycast sensors are created: a solid state sensor (green rays), a rotating sensor (blue rays), and a beam curtain sensor (red rays).
+4. Press the **Play** button to begin simulating.
+5. Observe the debug ray visualization in the viewport and the hit count / min depth readings in the example window.
+
+### OmniGraph workflow
+
+The following is a tutorial on using OmniGraph to read and visualize physics raycast sensor data.
+
+#### Scene setup
+
+1. Create a Physics Scene by **Create > Physics > Physics Scene**.
+2. Add collision geometry (e.g., **Create > Mesh > Cube** and apply **Add > Physics > Colliders Preset**).
+3. Add a ground plane by **Create > Physics > GroundPlane**.
+4. Create a physics raycast sensor by **Create > Sensors > Physics Raycast Sensor > Solid State Physics Raycast Sensor**.
+
+#### OmniGraph setup
+
+To set up the OmniGraph to collect readings from this sensor:
+
+1. Create a new action graph by navigating to **Window > Graph Editors > Action Graph**, and selecting **New Action Graph** in the new tab that opens.
+
+2. Add the following nodes to the graph:
+   - **On Playback Tick** (`omni.graph.action.OnPlaybackTick`): Executes the graph every simulation timestep.
+   - **Isaac Read Physics Raycast Sensor** (`isaacsim.sensors.physics.IsaacReadRaycastSensor`): Reads the physics raycast sensor. In the **Property** tab, set `Physics Raycast Sensor Prim` to the path of your sensor prim (e.g., `/World/Sensors/Solid_State_Physics_Raycast_Sensor`).
+   - **Debug Draw RayCast** (`isaacsim.util.debug_draw.DebugDrawRayCast`): Visualizes the rays in the viewport.
+
+3. Configure the **Debug Draw RayCast** node:
+   - Set `inputs:doTransform` to **False**. The read node already provides world-space beam origins and endpoints; applying an additional transform will produce incorrect visualization.
+
+4. Connect the nodes with **all five** required connections:
+   - **On Playback Tick** `outputs:tick` → **Isaac Read Physics Raycast Sensor** `inputs:execIn`
+   - **Isaac Read Physics Raycast Sensor** `outputs:execOut` → **Debug Draw RayCast** `inputs:exec`
+   - **Isaac Read Physics Raycast Sensor** `outputs:beamOrigins` → **Debug Draw RayCast** `inputs:beamOrigins`
+   - **Isaac Read Physics Raycast Sensor** `outputs:beamEndPoints` → **Debug Draw RayCast** `inputs:beamEndPoints`
+   - **Isaac Read Physics Raycast Sensor** `outputs:numRays` → **Debug Draw RayCast** `inputs:numRays`
+
+   **Important**
+
+   The `numRays` connection is required. Without it, the Debug Draw node defaults to 0 rays and renders nothing. Similarly, `doTransform` must be set to False because the beam origins and endpoints from the read node are already in world coordinates.
+
+5. Press the **Play** button. If set up correctly, ray lines appear from the sensor to hit points in the viewport.
+
+#### Programmatic OmniGraph setup
+
+The same graph can be created programmatically using `og.Controller`:
+
+```python
+# Programmatic OmniGraph setup: Physics Raycast Sensor + Debug Draw visualization
+import omni.graph.core as og
+
+sensor_prim_path = "/World/Sensors/Solid_State_Physics_Raycast_Sensor"
+
+action_graph, _, _, _ = og.Controller.edit(
+    {"graph_path": "/World/ActionGraph", "evaluator_name": "execution"},
+    {
+        og.Controller.Keys.CREATE_NODES: [
+            ("OnPlaybackTick", "omni.graph.action.OnPlaybackTick"),
+            ("ReadRaycast", "isaacsim.sensors.physics.IsaacReadRaycastSensor"),
+            ("DebugDraw", "isaacsim.util.debug_draw.DebugDrawRayCast"),
+        ],
+        og.Controller.Keys.SET_VALUES: [
+            ("ReadRaycast.inputs:raycastSensorPrim", sensor_prim_path),
+            ("DebugDraw.inputs:doTransform", False),
+        ],
+        og.Controller.Keys.CONNECT: [
+            ("OnPlaybackTick.outputs:tick", "ReadRaycast.inputs:execIn"),
+            ("ReadRaycast.outputs:execOut", "DebugDraw.inputs:exec"),
+            ("ReadRaycast.outputs:beamOrigins", "DebugDraw.inputs:beamOrigins"),
+            ("ReadRaycast.outputs:beamEndPoints", "DebugDraw.inputs:beamEndPoints"),
+            ("ReadRaycast.outputs:numRays", "DebugDraw.inputs:numRays"),
+        ],
+    },
+)
+```
+
+**Note**
+
+Key differences from a naive setup that may cause visualization to fail:
+
+- **``doTransform`` must be False**: The read node outputs world-space coordinates. The Debug Draw node’s `doTransform` input applies an additional matrix transform by default, which displaces the rays to incorrect positions.
+- **``numRays`` must be connected**: Without this, the draw node doesn’t know how many rays to render and defaults to zero.
+- **Execution chain must be complete**: `execIn` → `execOut` → `exec` ensures the draw node fires after the read node has populated its outputs.
+
+## Standalone Python
+
+### Creating a physics raycast sensor
+
+For the example snippets below, prepare the scene using the following snippet by adding a `PhysicsScene`, collision geometry, and a sensor parent `Xform`.
+
+```python
+import omni.usd
+from pxr import Gf, Sdf, UsdGeom, UsdPhysics
+
+stage = omni.usd.get_context().get_stage()
+
+UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+
+UsdPhysics.Scene.Define(stage, Sdf.Path("/World/PhysicsScene"))
+
+ground = UsdGeom.Cube.Define(stage, "/World/GroundPlane")
+ground.GetSizeAttr().Set(1.0)
+ground.AddTranslateOp().Set(Gf.Vec3d(0, 0, -0.05))
+ground.AddScaleOp().Set(Gf.Vec3f(50, 50, 0.1))
+UsdPhysics.CollisionAPI.Apply(ground.GetPrim())
+
+wall = UsdGeom.Cube.Define(stage, "/World/Obstacles/Wall")
+wall.GetSizeAttr().Set(1.0)
+wall.AddTranslateOp().Set(Gf.Vec3d(5, 0, 1.5))
+wall.AddScaleOp().Set(Gf.Vec3f(0.2, 8, 3))
+UsdPhysics.CollisionAPI.Apply(wall.GetPrim())
+
+UsdGeom.Xform.Define(stage, "/World/Sensors")
+```
+
+#### Using the Python API
+
+Physics raycast sensors are created with `Raycast.create()` (the authoring class) and the returned authoring object is wrapped with `RaycastSensor` for runtime data access. You must provide `ray_origins` and `ray_directions` arrays of the same length. The path must include the parent prim path.
+
+```python
+import math
+
+from isaacsim.sensors.experimental.physics import Raycast, RaycastSensor
+
+# Generate a simple grid of ray directions for a solid state physics raycast sensor.
+h_count, v_count = 10, 5
+h_fov, v_fov = 60.0, 20.0
+origins = []
+directions = []
+for vi in range(v_count):
+    v_angle = math.radians(-v_fov / 2 + v_fov * vi / max(v_count - 1, 1))
+    for hi in range(h_count):
+        h_angle = math.radians(-h_fov / 2 + h_fov * hi / max(h_count - 1, 1))
+        dx = math.cos(v_angle) * math.cos(h_angle)
+        dy = math.cos(v_angle) * math.sin(h_angle)
+        dz = math.sin(v_angle)
+        origins.append([0.0, 0.0, 0.0])
+        directions.append([dx, dy, dz])
+
+sensor = RaycastSensor(
+    Raycast.create(
+        "/World/Sensors/Physics_Raycast_Sensor",
+        min_range=0.4,
+        max_range=100.0,
+        ray_origins=origins,
+        ray_directions=directions,
+        output_frame="WORLD",
+        translations=[[0.0, 0.0, 1.5]],
+    )
+)
+```
+
+#### Using time offsets
+
+To create a sensor with a sweeping pattern, provide `ray_time_offsets`. Rays are only fired when their time offset falls within the current physics step’s time window. The sweep period equals `max(ray_time_offsets)`.
+
+```python
+import math
+
+from isaacsim.sensors.experimental.physics import Raycast, RaycastSensor
+
+# Generate rays for a rotating physics raycast sensor with time offsets.
+# Each azimuthal column is assigned a time offset within the sweep period.
+# Only rays whose offsets fall in the current physics step are fired.
+v_count = 8
+azimuth_steps = 36
+v_fov = 30.0
+rotation_rate = 1.0
+period = 1.0 / rotation_rate
+
+origins = []
+directions = []
+time_offsets = []
+for ai in range(azimuth_steps):
+    h_angle = math.radians(360.0 * ai / azimuth_steps)
+    t_offset = period * ai / azimuth_steps
+    for vi in range(v_count):
+        v_angle = math.radians(-v_fov / 2 + v_fov * vi / max(v_count - 1, 1))
+        dx = math.cos(v_angle) * math.cos(h_angle)
+        dy = math.cos(v_angle) * math.sin(h_angle)
+        dz = math.sin(v_angle)
+        origins.append([0.0, 0.0, 0.0])
+        directions.append([dx, dy, dz])
+        time_offsets.append(t_offset)
+
+sensor = RaycastSensor(
+    Raycast.create(
+        "/World/Sensors/Rotating_Physics_Raycast_Sensor",
+        min_range=0.4,
+        max_range=100.0,
+        ray_origins=origins,
+        ray_directions=directions,
+        ray_time_offsets=time_offsets,
+        output_frame="WORLD",
+        translations=[[0.0, 0.0, 1.5]],
+    )
+)
+```
+
+### Using the RaycastSensor runtime
+
+The `RaycastSensor` class wraps an existing `Raycast` authoring object or an existing `IsaacRaycastSensor` prim for runtime data access. Configure and create new prims with `Raycast.create()`.
+
+```python
+from isaacsim.sensors.experimental.physics import Raycast, RaycastSensor
+
+sensor = RaycastSensor(
+    Raycast.create(
+        "/World/Sensors/My_Sensor",
+        ray_origins=[[0, 0, 0], [0, 0, 0]],
+        ray_directions=[[1, 0, 0], [0, 1, 0]],
+        min_range=0.4,
+        max_range=100.0,
+        output_frame="WORLD",
+    )
+)
+
+# After simulation starts:
+frame = sensor.get_data()
+print(f"Depths: {frame['depths']}")
+print(f"Hit positions: {frame['hit_positions']}")
+```
+
+### Reading sensor output
+
+The physics raycast sensor is created dynamically on **Play**. Use `RaycastSensor.get_sensor_reading()` to read raw sensor data, or `RaycastSensor.get_data()` for a structured dictionary. The reading includes depths, hit positions, hit normals, and optionally hit prim paths.
+
+The following snippet assumes you have created a sensor prim using one of the snippets [above](Sensors.md).
+
+```python
+from isaacsim.sensors.experimental.physics import Raycast, RaycastSensor
+
+sensor = RaycastSensor(
+    Raycast.create(
+        "/World/Sensors/Physics_Raycast_Sensor",
+        ray_origins=[[0.0, 0.0, 0.0]],
+        ray_directions=[[1.0, 0.0, 0.0]],
+    )
+)
+reading = sensor.get_sensor_reading()
+
+if reading.is_valid:
+    print(f"Ray count: {reading.ray_count}")
+    print(f"Depths: {reading.depths}")
+    print(f"Hit positions: {reading.hit_positions}")
+    print(f"Hit normals: {reading.hit_normals}")
+```
+
+The `get_sensor_reading()` function returns a `RaycastSensorReading` object with the following properties:
+
+- `is_valid`: Whether the reading contains valid data.
+- `ray_count`: Number of rays in the reading.
+- `time`: Simulation time of this reading in seconds.
+- `depths`: Per-ray hit distances in stage length units. Rays that miss return `maxRange`.
+- `hit_positions`: Per-ray hit positions as an Nx3 array, in the frame specified by `outputFrameOfReference`.
+- `hit_normals`: Per-ray surface normals at hit points as an Nx3 array.
+- `hit_prim_paths`: Per-ray USD prim paths of hit surfaces (only populated when `reportHitPrimPaths` is enabled).
+- `ray_origins_world`: Per-ray world-space origins as an Nx3 array.
+- `ray_end_points_world`: Per-ray world-space end points as an Nx3 array (useful for debug visualization).
+
+The `get_data()` function returns a structured dictionary with `depths`, `hit_positions`, `hit_normals`, `hit_prim_paths`, `time`, and `physics_step`. `ray_origins_world` and `ray_end_points_world` are only available on the raw `get_sensor_reading()` result.
+
+### API documentation
+
+See the [API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for complete usage information.
+
+---
+
+<!-- page: sensors/isaacsim_sensors_physx | PhysX SDK sensors -->
+
+# PhysX SDK sensors
+
+Tool Reference
+
+Isaac Sim’s PhysX SDK sensors use raycasts provided by the [PhysX SDK](https://nvidia-omniverse.github.io/PhysX/physx/5.3.0/) to measure the range between objects in the simulation.
+
+These sensors output the exact measurements from PhysX SDK. By default, the highest rate that the sensors can output data is the render rate.
+
+The PhysX SDK sensors are organized in the `isaacsim.sensors.physx` extension.
+
+Deprecated since version 6.0: The `isaacsim.sensors.physx` extension is deprecated. Use `isaacsim.sensors.experimental.physics` instead, which provides the `RaycastSensor` as the replacement for PhysX-based range sensors. See the [API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the replacement APIs. See individual sensor pages below for specific migration guidance.
 
 Isaac Sim supports the following PhysX SDK sensors:
 
-- PhysX SDK Generic Sensor
-- PhysX SDK Lidar
-- PhysX SDK Lightbeam Sensor
+- [PhysX SDK generic sensor](Sensors.md)
+- [PhysX SDK lidar](Sensors.md)
+- [PhysX SDK lightbeam sensor](Sensors.md)
+- [Proximity sensor](Sensors.md)
 
 ---
 
-# PhysX SDK Generic Sensor
+<!-- page: sensors/isaacsim_sensors_physx_generic | PhysX SDK generic sensor -->
 
-The PhysX SDK generic sensor in Isaac Sim uses PhysX SDK raycasts to measure depth between two prims. It demonstrates
-how to build a PhysX SDK-based sensor in Isaac Sim to measure ground truth depth.
+# PhysX SDK generic sensor
+
+Tool Reference
+
+Deprecated since version 6.0: The PhysX SDK sensor extensions (`isaacsim.sensors.physx`) are deprecated. Use `isaacsim.sensors.experimental.physics.RaycastSensor` as the replacement. See [PhysX Generic Sensor](Release_Notes.md) for step-by-step migration instructions, or the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the replacement APIs.
+
+The PhysX SDK generic sensor in Isaac Sim uses PhysX SDK raycasts to measure depth between two prims. It demonstrates how to build a PhysX SDK-based sensor in Isaac Sim to measure ground truth depth.
 
 See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
 ## GUI
 
-### PhysX SDK Generic Sensor Example
+### PhysX SDK generic sensor example
 
 To run the PhysX SDK generic sensor example:
 
@@ -2376,54 +3730,44 @@ To run the PhysX SDK generic sensor example:
 4. Press the **Load Scene** button.
 5. Press the **Set Sensor Pattern** button to load the example sensor pattern.
 6. Press the **Open Source Code** button to view the source code. The source code illustrates how to create, add, and control the sensor using the Python API.
-7. Press the **PLAY** button to begin simulating.
+7. Press the **Play** button to begin simulating.
 
-1. To visualize the pattern, you can save the image imprinted on the wall from the rays that hit it. To do so, select or type out the desired output directory and press **Save Pattern Image**. Open the saved image file, verify that you have a zigzag pattern.
+1. To visualize the pattern, save the image imprinted on the wall from the rays that hit it. Select or type the desired output directory and press **Save Pattern Image**. Open the saved image file and verify that you have a zigzag pattern.
 
 ### Script Editor
 
 The following sections describe how to customize the PhysX SDK generic sensor through the **Script Editor**, opened from **Window > Script Editor**.
 
-**Customizing Scanning Pattern**
+**Customizing scanning pattern**
 
-To customize scanning patterns, these are the parameters that need to be filled or modified:
+To customize scanning patterns, fill or modify these parameters:
 
-* **streaming:** Set to `True` if streaming data continuously, `False` if sending a batch of data once in the beginning and repeating it.
-* **sampling\_rate:** Number of scans per second.
-* **batch\_size:** The number of scans each batch of data contains. The size needs be large enough to run a few rendering frames without running out. For example, if you want to scan at a sampling rate of 2400 scans per second, and your frame rendering rate is at 120 fps, then each frame will render 20 scans. If you send a batch size 12000, you must be able to render 600 frames or five seconds at 120 fps before you run out of data. If batch\_size is less than what is needed to satisfy the desired sampling rate (that is, `batch_size` less than `sampling_rate/fps`), then the sensor will scan at a rate that equals the `batch_size` per frame, which likely means you will be scanning slower than desired.
-* **sensor\_pattern:** a Nx2 size NumPy array. N is `batch_size`, and the columns are [azimuth, zenith] angles of each scanning ray. Azimuth is the ray’s horizontal angle measured from the x-axis, and zenith angle is the vertical angle measured from the z-axis.
-* **origin\_offsets:** (Optional) an Nx3 size NumPy array, N is the batch size, and each row is the individual ray’s offset from origin in [x,y,z] coordinates.
+- **streaming:** Set to `True` if streaming data continuously, `False` if sending a batch of data once in the beginning and repeating it.
+- **sampling_rate:** Number of scans per second.
+- **batch_size:** The number of scans each batch of data contains. The size must be large enough to run a few rendering frames without running out. For example, if you scan at 2400 scans per second and render at 120 fps, each frame renders 20 scans. If you send a batch size of 12000, you can render 600 frames, or five seconds at 120 fps, before you run out of data. If `batch_size` is less than `sampling_rate/fps`, the sensor scans at a rate that equals `batch_size` per frame, which likely means you scan slower than desired.
+- **sensor_pattern:** An Nx2 NumPy array. N is `batch_size`, and the columns are [azimuth, zenith] angles of each scanning ray. Azimuth is the ray’s horizontal angle measured from the x-axis, and zenith angle is the vertical angle measured from the z-axis.
+- **origin_offsets:** Optional Nx3 NumPy array. N is the batch size, and each row is the individual ray’s offset from origin in [x, y, z] coordinates.
 
-**Example Scanning Patterns**
+**Example scanning patterns**
 
-Let’s take a closer look at our example code to see how to produce the zigzag scanning pattern.
-The pattern in the example is generated programmatically inside the same script that runs the example. Click on the **Open Source Code** icon in the upper right-hand corner of the example window and open the Python source code for this example.
+Review the example code to see how to produce the zigzag scanning pattern. The pattern in the example is generated programmatically inside the same script that runs the example. Click on the **Open Source Code** icon in the upper right-hand corner of the example window and open the Python source code for this example.
 
 There are two test patterns in the script, one for testing continuous streaming data mode, the other one for testing a repeating pattern mode.
 
-**Streaming Generated Pattern**
+**Streaming generated pattern**
 
 The pattern is sweeping horizontally 10 times for each round of up and down, resulting in the zigzag.
 
 ```python
 def _test_streaming_data(self):
-    # custom pattern generation
-    # send data in a batch that are at least large enough to run a few rendering frames without running out of data.
-    # if batch_size > (sampling rate/rendering rate), the sensor will process all of the batches and ask for the next batch right before it runs out.
-    # if batch_size < (sampling rate/rendering_rate), the sensor will scan only the provided rays in a given frame, which means it will be scanning slower than intended
-    batch_size = int(1e6)  # size of each batch of data being processed
+    batch_size = int(1e6)
     half_batch = int(batch_size / 2)
-    # example scanning pattern is a zigzag
-    # each ray specified by an azimuth (horizontal angle measured from x-axis) and a zenith angle (vertical angle measured from z-axis)
     frequency = 10
     N_pts = int(batch_size / frequency / 2)
-    # azimuth angle zigzag between the limits (frequency) times every batch
     azimuth = np.tile(
         np.append(np.linspace(-np.pi / 4, np.pi / 4, N_pts), np.linspace(np.pi / 4, -np.pi / 4, N_pts)), frequency
     )
-    # zenith angle goes up and down once every batch
     zenith = np.append(np.linspace(-np.pi / 4, np.pi / 4, half_batch), np.linspace(np.pi / 4, -np.pi / 4, half_batch))
-    # custom pattern must be sent as an array of [azimuth, zenith] angles.
     self.sensor_pattern = np.stack((azimuth, zenith))
 ```
 
@@ -2438,9 +3782,9 @@ self.origin_offsets = 5 * np.random.random((batch_size, 3))
 # self.origin_offsets = np.zeros((batch_size,3))                  # no offsets
 ```
 
-**Streaming Pattern Through File**
+**Streaming pattern through file**
 
-If you do not have a programmatic way to generate the scanning pattern from scratch, or if you do not want to disclose the generation method of the scanning pattern, you can also import data from the file. The example below shows importing data from a `.csv` file and converting it to match the format of the **sensor\_pattern** parameter.
+If you do not have a programmatic way to generate the scanning pattern from scratch, or if you do not want to disclose the generation method of the scanning pattern, you can also import data from the file. The example below shows importing data from a `.csv` file and converting it to match the format of the **sensor_pattern** parameter.
 
 ```python
 import numpy as np
@@ -2451,16 +3795,16 @@ batch_size = np.shape(sensor_pattern)[0]
 sensor_pattern = np.deg2rad(sensor_pattern).T.copy()  ##  MUST USE .copy()
 ```
 
-**Repeating Pattern**
+**Repeating pattern**
 
 To better visualize the repetitiveness of the pattern, you use a zigzag motion, but this time instead a smooth movement going up and down, it is split into two modes, one set scanning high and the other set scanning low. If correctly executed, verify that it repeats itself without any additional data being pulled in.
 
-To change the example to run in non-streaming mode, set variable `self._streaming = False` and save the change. Verify that it then automatically use the following code the generate the pattern. Wait for the example to restart and reload before trying to run it.
+To change the example to run in non-streaming mode, set `self._streaming = False` and save the change. Verify that it then automatically uses the following code to generate the pattern. Wait for the example to restart and reload before trying to run it.
 
 ```python
 def _test_repeating_data(self):
 
-    batch_size = int(1e6)  # size of each batch of data being processed
+    batch_size = int(1e6)
     half_batch = int(batch_size / 2)
     frequency = 10
     N_pts = int(batch_size / frequency / 2)
@@ -2473,42 +3817,46 @@ def _test_repeating_data(self):
     origin_offsets = 0.05 * np.random.random((batch_size, 3))
 ```
 
-**Setting Scanning Pattern**
+**Setting scanning pattern**
 
-When the sensor processes each batch of `[azimuth, zenith]` pairs, just before it is about to run out of data, it will set the variable `send_next_batch()` to `True`, at which point, you can send the next batch through `set_next_batch_rays(prim_path, sensor_pattern)`, plus `set_next_batch_offsets(prim_path, sensor_pattern)` if there are any origin offsets. Like shown below.
+When the sensor processes each batch of `[azimuth, zenith]` pairs and is about to run out of data, it sets `send_next_batch()` to `True`. You can then send the next batch through `set_next_batch_rays(prim_path, sensor_pattern)`, plus `set_next_batch_offsets(prim_path, sensor_pattern)` if there are origin offsets, as shown below.
 
 ```python
-def _test_repeating_data(self):
+def _on_editor_step(self, step):
+    if not self._timeline.is_playing():
+        return
 
-    batch_size = int(1e6)  # size of each batch of data being processed
-    half_batch = int(batch_size / 2)
-    frequency = 10
-    N_pts = int(batch_size / frequency / 2)
-    azimuth = np.tile(
-        np.append(np.linspace(-np.pi / 4, np.pi / 4, N_pts), np.linspace(np.pi / 4, -np.pi / 4, N_pts)), frequency
-    )
-    zenith = np.append(-0.5 * np.ones(half_batch), 0.5 * np.ones(half_batch))
-    sensor_pattern = np.stack((azimuth, zenith))
-
-    origin_offsets = 0.05 * np.random.random((batch_size, 3))
+    if self._timeline.is_playing():
+        if self._generic:
+            if self._pattern_set:
+                if self._sensor.send_next_batch(
+                    self._genericPath
+                ):  # send_next_batch will turn True if the sensor is running out data and needs more
+                    self._sensor.set_next_batch_rays(
+                        self._genericPath, self.sensor_pattern
+                    )  # set the next batch data using set_next_batch_rays()
+                    self._sensor.set_next_batch_offsets(
+                        self._genericPath, self.origin_offsets
+                    )  # (Optional) add individual ray offsets if there are any
 ```
 
 ---
 
-# PhysX SDK Lidar
+<!-- page: sensors/isaacsim_sensors_physx_lidar | PhysX SDK lidar -->
 
-The PhysX SDK Lidar sensor in Isaac Sim uses PhysX SDK raycasts to simulate a Lidar.
-You can set horizontal and vertical beam resolution, rotation rate, and other Lidar parameters; the
-PhysX SDK Lidar will then report depth information from each beam. The PhysX SDK Lidar cannot interact with
-non-visual materials, it will always report ground truth information. For example, the Lidar will measure depth
-of a transparent object with respect to the Lidar, even if a beam would normally pass through the transparent
-object in real life.
+# PhysX SDK lidar
+
+Tool Reference
+
+Deprecated since version 6.0: The PhysX SDK Lidar sensor (`isaacsim.sensors.physx`) is deprecated. Use `isaacsim.sensors.experimental.physics.RaycastSensor` as the replacement, which provides configurable raycast-based sensing. See [PhysX Lidar](Release_Notes.md) for step-by-step migration instructions, or the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the replacement APIs.
+
+The PhysX SDK lidar sensor in Isaac Sim uses PhysX SDK raycasts to simulate a Lidar. You can set horizontal and vertical beam resolution, rotation rate, and other Lidar parameters; the PhysX SDK lidar then reports depth information from each beam. The PhysX SDK lidar cannot interact with non-visual materials, and it always reports ground truth information. For example, the Lidar measures depth of a transparent object with respect to the Lidar, even if a beam would normally pass through the transparent object in real life.
 
 See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
 ## GUI
 
-### PhysX SDK Lidar Sensor Example
+### PhysX SDK lidar sensor example
 
 To run the example:
 
@@ -2517,77 +3865,69 @@ To run the example:
 3. Press the **Load Sensor** button.
 4. Press the **Load Scene** button.
 5. Press the **Open Source Code** button to view the source code. The source code illustrates how to add and control the sensor using the Python API.
-6. Press the **PLAY** button to begin simulating.
+6. Press the **Play** button to begin simulating.
 
-### Adding PhysX SDK Lidar Sensor to Simulation
+### Adding a PhysX SDK lidar sensor to a simulation
 
-#### Scene Setup
+#### Scene setup
 
-Let’s begin setting up the scene by creating a `PhysicsScene` and a `PhysX Lidar` in the environment:
+Begin setting up the scene by creating a `PhysicsScene` and a `PhysX Lidar` in the environment:
 
-1. To create a Physics Scene, go to the top Menu Bar and click **Create > Physics > Physics Scene**. Verify that there is now be a `PhysicsScene` [Prim](Glossary.md) in the [Stage](Glossary.md) panel on the right.
-2. To create a LIDAR, go to the top Menu Bar and click **Create > Sensors > PhysX Lidar > Rotating**.
-   Next, let’s set some of the LIDAR properties for rotation and visualization:
-3. Select the newly created LIDAR prim from the [Stage](Glossary.md) panel.
-4. After selected, the **Property** panel to the bottom left will populate with all the available properties of the LIDAR.
+1. To create a Physics Scene, go to the top Menu Bar and click **Create > Physics > Physics Scene**. Verify that there is now a `PhysicsScene` [Prim](Glossary.md) in the [Stage](Glossary.md) panel on the right.
+2. To create a Lidar, go to the top Menu Bar and click **Create > Sensors > PhysX Lidar > Rotating**. Next, set the Lidar properties for rotation and visualization:
+3. Select the newly created Lidar prim from the [Stage](Glossary.md) panel.
+4. After selecting it, the **Property** panel in the lower left populates with all available Lidar properties.
 5. Scroll down in the **Property** panel to the **Raw USD Properties** section.
 6. Enable the **drawLines** checkbox to enable line rendering.
 7. Set the revolutions per second to `1 Hz` by setting `rotationRate` to `1.0`.
+   - To fire LIDAR rays in all directions at once, set the `rotationRate` to `0.0`.
 
-   * To fire LIDAR rays in all directions at once, set the `rotationRate` to `0.0`.
+**Note**
 
-Note
+You can update all of the Lidar parameters on the fly while the stage is running. When the rotation rate reaches zero or less, the Lidar prim casts rays in all directions based on your FOV and resolution.
 
-You can update all of the Lidar parameters on the fly while the stage is running.
-When the rotation rate reaches zero or less, the Lidar prim will cast rays in all directions based on your FOV and resolution.
+#### Set up collision detection
 
-#### Setup Collision Detection
-
-The LIDAR can only detect objects with **Collisions Enabled**. Let’s add an object for the LIDAR to detect:
+The Lidar can only detect objects with **Collisions Enabled**. Add an object for the Lidar to detect:
 
 1. Go to the top Menu Bar and click **Create > Mesh > Cube**.
 2. Translate the cube to `(2, 0, 0)`.
 
 Next, add a Physics Collider to the Cube:
 
-10. With the Cube selected, go to the **Property** panel and click the **+ Add** button.
-11. Select **+ Add > Physics > Collider**.
+1. With the Cube selected, go to the **Property** panel and click the **+ Add** button.
+2. Select **+ Add > Physics > Collider**.
 
-* Use the mouse and move the Cube around the scene to see how the LIDAR rays interact with the geometry.
+- Use the mouse to move the Cube around the scene and see how the Lidar rays interact with the geometry.
 
-#### Attach a LIDAR to Geometry
+#### Attach a Lidar to geometry
 
-For most use cases, LIDARs will be attached to other more complex assemblies — such as cars or robots.
-Let’s learn how to attach a LIDAR to a parent geometry.
-We are going to use a Cylinder as a placeholder for a more complex prim.
-Add a Cylinder to the scene and nest the LIDAR prim under it:
+For most use cases, attach Lidars to more complex assemblies, such as cars or robots. Use a Cylinder as a placeholder for a more complex prim. Add a Cylinder to the scene and nest the Lidar prim under it:
 
 1. Right click in the viewport and select **Create > Mesh > Cylinder**.
 2. Set the translation of the Cylinder to `(0, 0, 0)`.
 3. In the [Stage](Glossary.md) panel, drag-and-drop the `LIDAR` prim onto the `Cylinder`.
-4. This makes the `Cylinder` the parent of the `LIDAR`. Now when the `Cylinder` moves, the `LIDAR` moves with it. Moreover, all information reported by the LIDAR is now relative to the `Cylinder`.
-5. Add a offset to `LIDAR` to precisely position it relative to the `Cylinder`. Select the `LIDAR` prim from the [Stage](Glossary.md) and move it to `(0.5, 0.5, 0)`.
-6. Now move the `Cylinder` around the environment. The LIDAR maintains this relative transform.
-7. Re-select the `LIDAR` prim and reset its Translate value to its default setting `(0, 0, 0)`.
+4. This makes the `Cylinder` the parent of the `LIDAR`. When the `Cylinder` moves, the `LIDAR` moves with it. All information reported by the LIDAR is now relative to the `Cylinder`.
+5. Add an offset to `LIDAR` to precisely position it relative to the `Cylinder`. Select the `LIDAR` prim from the [Stage](Glossary.md) and move it to `(0.5, 0.5, 0)`.
+6. Move the `Cylinder` around the environment. The LIDAR maintains this relative transform.
+7. Re-select the `LIDAR` prim and reset its `Translate` value to its default setting `(0, 0, 0)`.
 
-#### Attach a LIDAR to a Moving Robot
+#### Attach a Lidar to a moving robot
 
 You can attach a LIDAR prim to a robot. You can use the Carter V1 robot as an example.
 
-1. Open the Isaac Sim **Content Browser**, navigate to `Robots/NVIDIA/Carter/carter_v1.usd`, and open the `carter_v1.usd` file.
-2. Open the left wheel joint at carter/chassis\_link/left\_wheel, scroll down on the property panel, and set the Target Velocity to 100.
-3. Repeat the same process for the right wheel joint at carter/chassis\_link/right\_wheel.
-4. Press **play** and the Carter robot should drive forward automatically.
-5. Create a `LIDAR`, go to the top Menu Bar and click **Create > Sensors > PhysX LIDAR > Rotating**. The `LIDAR` prim will be created as a child of the selected prim.
+1. Open the Isaac Sim **Content Browser**, navigate to `Robots_Multiphysics/NVIDIA/Carter/carter_v1/carter_v1.usda`, and open the `carter_v1.usd` file.
+2. Open the left wheel joint at *carter/chassis_link/left_wheel*, scroll down on the property panel, and set the *Target Velocity* to *100*.
+3. Repeat the same process for the right wheel joint at *carter/chassis_link/right_wheel*.
+4. Press **Play** and the Carter robot drives forward automatically.
+5. Create a `LIDAR` by going to the top Menu Bar and clicking **Create > Sensors > PhysX LIDAR > Rotating**. The `LIDAR` prim is created as a child of the selected prim.
 6. In the [Stage](Glossary.md) panel, select your `LIDAR` prim and drag it onto `/carter/chassis_link`.
-7. Set the translation of the PhysX lidar to -0.06, 0.0, 0.38 to move it to the correct location.
+7. Set the translation of the PhysX lidar to *-0.06, 0.0, 0.38* to move it to the correct location.
 8. Enable draw lines and set the rotation rate to zero for easier debugging.
 
 ### Script Editor
 
-The LIDAR Python API is used to interact programmatically with a LIDAR through scripts and extensions.
-It can be used to create, control, and query the sensor through scripts and extensions.
-Let’s use the **Script Editor** and Python API to retrieve the data from the LIDAR’s last sweep:
+Use the Lidar Python API to create, control, and query the sensor through scripts and extensions. Use the **Script Editor** and Python API to retrieve data from the Lidar’s last sweep:
 
 1. Go to the top menu bar and click **Window > Script Editor** to open the **Script Editor** window.
 2. Add the necessary imports:
@@ -2603,17 +3943,38 @@ from pxr import Gf, UsdGeom, UsdPhysics  # pxr usd imports used to create the cu
 3. Grab the Stage, Simulation Timeline, and LIDAR interface:
 
 ```python
-import asyncio  # Used to run sample asynchronously to not block rendering thread
+import omni
 
-import omni  # Provides the core omniverse APIs
-from isaacsim.sensors.physx import _range_sensor  # Imports the python bindings to interact with Lidar sensor
-from pxr import Gf, UsdGeom, UsdPhysics  # pxr usd imports used to create the cube
+stage = omni.usd.get_context().get_stage()  # Used to access Geometry
+timeline = omni.timeline.get_timeline_interface()  # Used to interact with simulation
+lidarInterface = _range_sensor.acquire_lidar_sensor_interface()  # Used to interact with the LIDAR
+
+# These commands are the Python-equivalent of the first half of this tutorial
+omni.kit.commands.execute("AddPhysicsSceneCommand", stage=stage, path="/World/PhysicsScene")
+lidarPath = "/LidarName"
+result, prim = omni.kit.commands.execute(
+    "RangeSensorCreateLidar",
+    path=lidarPath,
+    parent="/World",
+    min_range=0.4,
+    max_range=100.0,
+    draw_points=False,
+    draw_lines=True,
+    horizontal_fov=360.0,
+    vertical_fov=30.0,
+    horizontal_resolution=0.4,
+    vertical_resolution=4.0,
+    rotation_rate=0.0,
+    high_lod=False,
+    yaw_offset=0.0,
+    enable_semantics=False,
+)
 ```
 
 4. Create an obstacle for the LIDAR:
 
 ```python
-from isaacsim.core.utils.stage import get_current_stage
+from isaacsim.core.experimental.utils.stage import get_current_stage
 from pxr import Gf, UsdGeom, UsdPhysics
 
 stage = get_current_stage()
@@ -2627,26 +3988,33 @@ collisionAPI = UsdPhysics.CollisionAPI.Apply(cubePrim)  # Add a Physics Collider
 
 5. Get the LIDAR data:
 
-   > The Lidar needs a frame of simulation to get data for the first frame, so start
-   > the simulation by calling `timeline.play` and waiting for a frame to complete, and then pause simulation using `timeline.pause()` to populate the depth buffers in the Lidar.
-   > Because the simulation is running asynchronously with our script, use `asyncio` and `ensure_future` to wait for our script to complete
-   > calling `timeline.pause()` is optional, data from the sensor can be gathered anytime while simulating.
-   >
-   > ```python
-   > from isaacsim.core.utils.stage import get_current_stage
-   > from pxr import Gf, UsdGeom, UsdPhysics
-   >
-   > stage = get_current_stage()
-   > CubePath = "/World/CubeName"  # Create a Cube
-   > cubeGeom = UsdGeom.Cube.Define(stage, CubePath)
-   > cubePrim = stage.GetPrimAtPath(CubePath)
-   > cubeGeom.AddTranslateOp().Set(Gf.Vec3f(2.0, 0.0, 0.0))  # Move it away from the LIDAR
-   > cubeGeom.CreateSizeAttr(1)  # Scale it appropriately
-   > collisionAPI = UsdPhysics.CollisionAPI.Apply(cubePrim)  # Add a Physics Collider to it
-   > ```
+   The Lidar needs one simulation frame to get data for the first frame, so start the simulation by calling `timeline.play`, wait for a frame to complete, and then pause simulation using `timeline.pause()` to populate the depth buffers in the Lidar. Because the simulation is running asynchronously with our script, use `asyncio` and `ensure_future` to wait for our script to complete calling `timeline.pause()` is optional, data from the sensor can be gathered anytime while simulating.
+
+   ```python
+   import asyncio
+   
+   import omni.timeline
+   
+   
+   async def get_lidar_param():  # Function to retrieve data from the LIDAR
+       await omni.kit.app.get_app().next_update_async()  # wait one frame for data
+       timeline.pause()  # Pause the simulation to populate the LIDAR's depth buffers
+       depth = lidarInterface.get_linear_depth_data("/World" + lidarPath)
+       zenith = lidarInterface.get_zenith_data("/World" + lidarPath)
+       azimuth = lidarInterface.get_azimuth_data("/World" + lidarPath)
+       print("depth", depth)  # Print the data
+       print("zenith", zenith)
+       print("azimuth", azimuth)
+   
+   
+   timeline = omni.timeline.get_timeline_interface()
+   timeline.play()  # Start the Simulation
+   asyncio.ensure_future(get_lidar_param())  # Only ask for data after sweep is complete
+   ```
+
 6. Run the full script:
 
-Expand to display full code
+**Expand to display full code**
 
 ```python
 # provides the core omniverse APIs
@@ -2691,6 +4059,7 @@ cubeGeom.AddTranslateOp().Set(Gf.Vec3f(2.0, 0.0, 0.0))
 cubeGeom.CreateSizeAttr(1)
 collisionAPI = UsdPhysics.CollisionAPI.Apply(cubePrim)
 
+
 async def get_lidar_param():
     await omni.kit.app.get_app().next_update_async()
     timeline.pause()
@@ -2700,6 +4069,7 @@ async def get_lidar_param():
     print("depth", depth)
     print("zenith", zenith)
     print("azimuth", azimuth)
+
 
 timeline.play()
 asyncio.ensure_future(get_lidar_param())
@@ -2742,7 +4112,7 @@ result, prim = omni.kit.commands.execute(
     yaw_offset=0.0,
     enable_semantics=True,
 )
-UsdGeom.XformCommonAPI(prim).SetTranslate((2.0, 0.0, 0.0))
+UsdGeom.XformCommonAPI(stage.GetPrimAtPath("/World" + lidarPath)).SetTranslate((2.0, 0.0, 0.0))
 
 # Create a cube, sphere, add collision and different semantic labels
 primType = ["Cube", "Sphere"]
@@ -2759,6 +4129,7 @@ for i in range(2):
     sem.GetSemanticTypeAttr().Set("class")
     sem.GetSemanticDataAttr().Set(primType[i])
 
+
 # Get point cloud and semantic id for Lidar hit points
 async def get_lidar_param():
     await asyncio.sleep(1.0)
@@ -2769,6 +4140,7 @@ async def get_lidar_param():
     print("Point Cloud", pointcloud)
     print("Semantic ID", semantics)
 
+
 timeline.play()  # Start the Simulation
 asyncio.ensure_future(get_lidar_param())  # Only ask for data after sweep is complete
 ```
@@ -2776,2430 +4148,145 @@ asyncio.ensure_future(get_lidar_param())  # Only ask for data after sweep is com
 The main differences between this example and the previous are as follows:
 
 1. The LIDAR’s `enable_semantics` flag is set to `True` on creation.
-2. The Cube and Sphere prims are assigned different semantic labels.
-3. `get_point_cloud_data` and `get_prim_data` are used to retrieve the Point Cloud data and Semantic IDs.
+2. The Cube and Sphere prims have different `semantic labels`.
+3. Use `get_point_cloud_data` and `get_prim_data` to retrieve the point cloud data and semantic IDs.
 
-The segmented point cloud from Lidar sensor should look like the image below:
+The segmented point cloud from the Lidar sensor looks like the image below:
 
 ---
 
-# PhysX SDK Lightbeam Sensor
+<!-- page: sensors/isaacsim_sensors_physx_lightbeam | PhysX SDK lightbeam sensor -->
 
-The PhysX SDK Lightbeam sensor in Isaac Sim uses PhysX SDK raycasts to determine if an object has intersected a light beam.
-You can specify the number of rays and height to create a safety light “curtain” of lightbeam sensors.
+# PhysX SDK lightbeam sensor
+
+Tool Reference
+
+Deprecated since version 6.0: The PhysX SDK sensor extensions (`isaacsim.sensors.physx`) are deprecated. Use `isaacsim.sensors.experimental.physics.RaycastSensor` as the replacement for raycast-based sensing. For lightbeam/safety-curtain specific functionality, consider using the `RaycastSensor` with appropriate configuration. See [PhysX Lightbeam](Release_Notes.md) for step-by-step migration instructions, or the [isaacsim.sensors.experimental.physics API Documentation](https://docs.isaacsim.omniverse.nvidia.com/6.2.0/py/source/extensions/isaacsim.sensors.experimental.physics/docs/index.html) for the replacement APIs.
+
+The PhysX SDK lightbeam sensor in Isaac Sim uses PhysX SDK raycasts to determine if an object has intersected a light beam. You can specify the number of rays and height to create a safety light “curtain” of lightbeam sensors.
 
 See the [Isaac Sim Conventions](Isaac_Sim_Conventions.md) documentation for a complete list of Isaac Sim conventions.
 
 ## Examples
 
-* PhysX SDK Lightbeam Sensor example: **Robotics Examples > Sensors > Lightbeam**
+- PhysX SDK Lightbeam Sensor example: **Robotics Examples > Sensors > Lightbeam**
 
 To run the example:
 
 1. Activate **Robotics Examples** tab from **Windows** > **Examples** > **Robotics Examples**.
 2. Click **Robotics Examples > Sensors > Lightbeam**.
-3. Verify that you have a window containing empty data for each lightbeam, which will be populated with data after you press **play**. It will show if each beam was hit, the linear depth of the hit, and the exact hit position in `xyz`.
-4. Press the **PLAY** button to begin simulating.
+3. Verify that you have a window containing empty data for each lightbeam, which populates with data after you press **Play**. It shows if each beam was hit, the linear depth of the hit, and the exact hit position in `xyz`.
+4. Press the **Play** button to begin simulating.
 5. Press `SHIFT + LEFT_CLICK` to drag the cube or sensor around and see changes in the readings.
 
 ---
 
-# Camera and Depth Sensors
+<!-- page: sensors/isaacsim_sensors_physx_proximity | Proximity sensor -->
 
-Isaac Sim supports camera and depth sensors, with digital twins found in the Content Browser
-:   under `Isaac Sim/Sensors`, organized into subfolders by manufacturer.
+# Proximity sensor
 
-## Cameras
+Tool Reference
 
-For more information about camera modeling in Isaac Sim, see [here](Sensors.md).
+Deprecated since version 6.0: The Proximity Sensor (`isaacsim.sensors.physx.ProximitySensor`) is part of the deprecated `isaacsim.sensors.physx` extension. For collision detection, consider using the [Contact Sensor](Sensors.md) or physics contact callbacks directly.
 
-### Leopard Imaging
+The proximity sensor wraps a physics callback that can be attached to any prim in the scene. During simulation execution, the sensor records collisions between the prim it is attached to and other prims in the scene each frame; you can access that data using a callback function.
 
-#### Hawk Stereo Camera
+## Standalone Python
 
-The Hawk Stereo Camera ([LI-AR0234CS-STEREO-GMSL2-30](https://leopardimaging.com/product/platform-partners/qualcomm/iot-robotics-qualcomm/li-ar0234cs-stereo-gmsl2-qualcomm/li-ar0234cs-stereo-gmsl2-30/)) from Leopard Imaging consists of two OnSemi AR0234CS RGB image sensors and a 6-axis IMU, both are simulated in the NVIDIA Isaac Sim.
+**Note**
 
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>LeopardImaging>Hawk*
+The code below uses the deprecated `isaacsim.sensors.physx` extension. See the deprecation notice above for the replacement API.
 
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>LeopardImaging>Hawk>hawk\_v1.1\_nominal.usd*
+Execute the following script using `python.sh`. This creates a scene with two cubes and attaches a proximity sensor to one of the cubes. At the start of the simulation, the two cubes overlap and then move apart; the callback function in the script prints the proximity sensor’s output to the screen.
 
-Features and Specification
+```python
+import numpy as np
+from isaacsim import SimulationApp
 
-Camera Features
+simulation_app = SimulationApp({"headless": False})
 
-| name | camera\_left | camera\_right |
-| --- | --- | --- |
-| focalLength | 2.8734347820281982 | 2.8779797554016113 |
-| focusDistance | 0.6000000238418579 | 0.6000000238418579 |
-| fStop | 240.0 | 240.0 |
-| projection | perspective | perspective |
-| stereoRole | left | right |
-| horizontalAperture | 5.760000228881836 | 5.760000228881836 |
-| verticalAperture | 3.5999999046325684 | 3.5999999046325684 |
-| clippingRange | (0.076, 100000) | (0.076, 100000) |
-| cameraProjectionType | fisheyePolynomial | fisheyePolynomial |
-| nominalWidth | 1920.0 | 1920.0 |
-| nominalHeight | 1200.0 | 1200.0 |
-| opticalCenterX | 957.85107421875 | 954.709228515625 |
-| opticalCenterY | 589.5376586914062 | 588.3735961914062 |
-| maxFOV | 150.0 | 150.0 |
-| polyK0 | 5.0055230531143025e-05 | 8.962746505858377e-05 |
-| polyK1 | 0.0010426010703667998 | 0.001039923052303493 |
-| polyK2 | 9.85131620723223e-09 | 1.502240820627776e-08 |
-| polyK3 | 1.6426542417957712e-11 | 5.982795422271314e-12 |
-| polyK4 | 2.9886398802796144e-14 | 3.6818906078281075e-14 |
-| polyK5 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | [0.147811, -0.032313, -0.000194, -0.000035, 0.008823, 0.517913, -0.06708, 0.01695] | [6.815791, 5.172144, -0.000246, -0.000128, 0.353267, 7.180808, 7.640372, 1.596375] |
-| physicalDistortionModel | rational\_polynomial | rational\_polynomial |
+import carb
+import omni
+from isaacsim.core.api.world import World
+from isaacsim.core.experimental.objects import Cube, GroundPlane
+from isaacsim.core.utils.extensions import enable_extension
+from pxr import Sdf, UsdLux, UsdPhysics
 
-**Other Features**
+# Set up scene
+world = World()
+GroundPlane("/World/GroundPlane")
 
-* Waterproof: IP65
-* Dimensions: 180 mm (length) by 44.33 mm (depth) by 25.0 mm (height)
-* Operating Temperature: -20C to 50C
+# Add lighting
+stage = omni.usd.get_context().get_stage()
+distantLight = UsdLux.DistantLight.Define(stage, Sdf.Path("/DistantLight"))
+distantLight.CreateIntensityAttr(500)
 
-IMU to Hawk sensor (left camera) transformation in Isaac Sim
+# Add cubes with collision and rigid body for physics simulation
+cube_1 = Cube("/cube_1", sizes=1.0, positions=np.array([0.4, 0, 5.0]), colors=np.array([1.0, 0, 0]))
+UsdPhysics.CollisionAPI.Apply(cube_1.prims[0])
+UsdPhysics.RigidBodyAPI.Apply(cube_1.prims[0])
 
-IMU Sensor transformation
+cube_2 = Cube("/cube_2", sizes=1.0, positions=np.array([-0.4, 0, 5.0]), colors=np.array([0, 0, 1.0]))
+UsdPhysics.CollisionAPI.Apply(cube_2.prims[0])
+UsdPhysics.RigidBodyAPI.Apply(cube_2.prims[0])
 
-| Transformation | x | y | z |
-| --- | --- | --- | --- |
-| Rotation (degrees) | 0.0 | 90 | 0.0 |
-| Translation (meters) | 0.0 | -0.0947 | 0.0061 |
+# Enable isaacsim.sensors.physx extension
+enable_extension("isaacsim.sensors.physx")
+simulation_app.update()
 
-Note
+# Attach sensor to cube 1
+from isaacsim.sensors.physx import ProximitySensor, clear_sensors, register_sensor
 
-For the datasheet and full list of specifications, visit the [Hawk stereo camera product page](https://leopardimaging.com/leopard-imaging-hawk-stereo-camera/) and [purchase here](https://leopardimaging.com/product/platform-partners/qualcomm/iot-robotics-qualcomm/li-ar0234cs-stereo-gmsl2-qualcomm/li-ar0234cs-stereo-gmsl2-30/).
+s = ProximitySensor(cube_1.prims[0])
+register_sensor(s)
 
-#### Owl Fisheye camera
 
-The Owl camera ([LI-AR0234CS-GMSL2-OWL](https://leopardimaging.com/product/automotive-cameras/cameras-by-interface/maxim-gmsl-2-cameras/li-ar0234cs-gmsl2-owl/li-ar0234cs-gmsl2-owl/)) from Leopard Imaging consists of a 2.3MP OnSemi AR0234CS RGB image sensor, capable of producing crisp images in low-light and bright scenes.
+# Add callback to print proximity sensor data
+def print_proximity_sensor_data_on_update(_):
+    data = s.get_data()
+    if "/cube_2" in data:
+        # /cube_1 is colliding with /cube_2
+        distance = data["/cube_2"]["distance"]
+        duration = data["/cube_2"]["duration"]
+        carb.log_warn(f"distance: {distance}, duration: {duration}")
 
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>LeopardImaging>Owl*
 
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>LeopardImaging>Owl>owl.usd*
+# Play simulation
+world.add_physics_callback("print_sensor_data", print_proximity_sensor_data_on_update)
+simulation_app.update()
+simulation_app.update()
+world.play()
 
-Features and Specification
+for i in range(100):
+    # Run with a fixed step size
+    world.step(render=True)
+```
 
-Camera Features
+Example proximity sensor output is shown below; there might be small numerical differences in your output run-to-run.
 
-| name | camera |
-| --- | --- |
-| focalLength | 1.3646053075790405 |
-| focusDistance | 0.6000000238418579 |
-| fStop | 180.0 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 5.760000228881836 |
-| verticalAperture | 3.5999999046325684 |
-| clippingRange | (0.076, 100000) |
-| cameraProjectionType | fisheyePolynomial |
-| nominalWidth | 1920.0 |
-| nominalHeight | 1200.0 |
-| opticalCenterX | 943.99462890625 |
-| opticalCenterY | 602.3110961914062 |
-| maxFOV | 235.0 |
-| polyK0 | 0.0002725422091316432 |
-| polyK1 | 0.0021866457536816597 |
-| polyK2 | 1.2340817079348199e-07 |
-| polyK3 | -1.079574096785052e-09 |
-| polyK4 | 5.997452426180494e-13 |
-| polyK5 | 0.0 |
-| p0 | -0.00037 |
-| p1 | -0.00074 |
-| s0 | -0.00058 |
-| s1 | -0.00022 |
-| s2 | 0.00019 |
-| s3 | -0.0002 |
-| physicalDistortionCoefficients | [0.057225, 0.012671, -0.002978, -0.000472] |
-| physicalDistortionModel | kannalaBrandt |
+```bash
+distance: 0.8995118804137266, duration: 0.03952527046203613
+distance: 0.9490971672498862, duration: 0.04244112968444824
+distance: 0.9978315307718298, duration: 0.045195579528808594
+distance: 1.0952793930211249, duration: 0.00010466575622558594
+distance: 1.0952880909233123, duration: 0.004382610321044922
+distance: 1.0952874949586842, duration: 0.008539199829101562
+distance: 1.095288806188406, duration: 0.012722015380859375
+```
 
-**Other Features**
-
-* Dimensions: 50 mm (length) by 37.63 mm (depth) by 25.0 mm (height)
-* Operating Temperature: -20C to 50C
-
-Note
-
-For full list of specifications, visit the [product page](https://leopardimaging.com/leopard-imaging-hawk-stereo-camera/) ,and the owl cameras can be [purchased here](https://leopardimaging.com/product/automotive-cameras/cameras-by-interface/maxim-gmsl-2-cameras/li-ar0234cs-gmsl2-owl/li-ar0234cs-gmsl2-owl/).
-
-### Sensing
-
-#### SG2-AR0233C-5200-G2A-H100F1A Camera (Certified by Sensing)
-
-SG2-AR0233C-5200-G2A-H100F1A from the [SG2-AR0233C-5200-G2A-Hxxx Series](https://www.sensing-world.com/en/pd.jsp?id=18) is a megapixel high performance automotive camera module, primarily used for ADAS, HDR imaging functionalities.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG2-AR0233C-5200-G2A-H100F1A*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG2>H100F1A>SG2-AR0233C-5200-G2A-H100F1A.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | SG2\_AR0233C\_5200\_G2A\_H100F1A\_01 |
-| --- | --- |
-| focalLength | 3.549999952316284 |
-| focusDistance | 270.0 |
-| fStop | 1.600000023841858 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 5.760000228881836 |
-| verticalAperture | 3.240000009536743 |
-| clippingRange | (1, 1000000) |
-| cameraProjectionType | fisheyeOrthographic |
-| nominalWidth | 1920.0 |
-| nominalHeight | 1080.0 |
-| opticalCenterX | 998.0842895507812 |
-| opticalCenterY | 520.5062866210938 |
-| maxFOV | 100.0 |
-| polyK0 | 0.9293811321258545 |
-| polyK1 | 0.15743136405944824 |
-| polyK2 | 0.008131147362291813 |
-| polyK3 | 1.358112096786499 |
-| polyK4 | 0.4388065040111542 |
-| polyK5 | 0.035474397242069244 |
-| p0 | -1.8616799934534356e-05 |
-| p1 | -0.000114203299744986 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Waterproof: IP67
-* Dimensions: 30 mm (length) by 22.5 mm (depth) by 30 mm (height)
-* Operating Temperature: -40C to 85C
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG2-AR0233C-5200-G2A-Hxxx series product page.](https://www.sensing-world.com/en/pd.jsp?id=18)
-
-#### SG2-OX03CC-5200-GMSL2-H60YA Series Camera (Certified by Sensing)
-
-SG2-OX03CC-5200-GMSL2-H60YA from the [SG2-OX03CC-5200-GMSL2-Hxxx Series](https://www.sensing-world.com/en/pd.jsp?id=106&id=106) is a megapixel high performance automotive camera module, primarily used for ADAS, HDR imaging functionalities.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG2-OX03CC-5200-GMSL2-H60YA*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG2>H60YA>Camera\_SG2\_OX03CC\_5200\_GMSL2\_H60YA.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | Camera\_SG2\_OX03CC\_5200\_GMSL2\_H60YA |
-| --- | --- |
-| focalLength | 5.75 |
-| focusDistance | 700.0 |
-| fStop | 1.600000023841858 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 5.760000228881836 |
-| verticalAperture | 3.240000009536743 |
-| clippingRange | (0.1, 1000000) |
-| cameraProjectionType | fisheyeOrthographic |
-| nominalWidth | 1920.0 |
-| nominalHeight | 1080.0 |
-| opticalCenterX | 959.595947265625 |
-| opticalCenterY | 647.6140747070312 |
-| maxFOV | 60.0 |
-| polyK0 | 0.7182272672653198 |
-| polyK1 | 60.113136291503906 |
-| polyK2 | 2.598527431488037 |
-| polyK3 | 1.1977670192718506 |
-| polyK4 | 60.394771575927734 |
-| polyK5 | 31.610383987426758 |
-| p0 | 0.0004008802934549749 |
-| p1 | -0.0013344850158318877 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Waterproof: IP67
-* Dimensions: 30 mm (length) by 22.5 mm (depth) by 30 mm (height)
-* Operating Temperature: -40C to 85C
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG2-OX03CC-5200-GMSL2F-Hxxx series product page.](https://www.sensing-world.com/en/pd.jsp?id=106&id=106)
-
-#### SG3-ISX031C-GMSL2F-H190XA (Certified by Sensing)
-
-[SG3-ISX031C-GMSL2F-H190XA](https://www.sensing-world.com/en/pd.jsp?id=23#_jcp=2) is a 3 megapixels automotive camera for automotive surround view.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG3-ISX031C-GMSL2F-H190XA*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG3>H190XA>SG3S-ISX031C-GMSL2F-H190XA.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | SG3S\_ISX031C\_GMSL2F\_H190XA\_01 |
-| --- | --- |
-| focalLength | 1.5099999904632568 |
-| focusDistance | 39.0 |
-| fStop | 2.0 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 5.760000228881836 |
-| verticalAperture | 4.607999801635742 |
-| clippingRange | (1, 1000000) |
-| cameraProjectionType | fisheyeEquidistant |
-| nominalWidth | 1920.0 |
-| nominalHeight | 1536.0 |
-| opticalCenterX | 960.6082153320312 |
-| opticalCenterY | 768.0 |
-| maxFOV | 190.0 |
-| polyK0 | 0.13215887546539307 |
-| polyK1 | -0.031036589294672012 |
-| polyK2 | -0.004391151946038008 |
-| polyK3 | 0.0018116832943633199 |
-| polyK4 | 0.0 |
-| polyK5 | 0.0 |
-| p0 | 0.0 |
-| p1 | 0.0 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Waterproof: IP67
-* Dimensions: 30 mm (length) by 22.5 mm (depth) by 30 mm (height)
-* Operating Temperature: -40C to 85C
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG3-ISX031C-GMSL2F-Hxxx series product page.](https://www.sensing-world.com/en/pd.jsp?id=23#_jcp=2)
-
-#### SG5-IMX490C-5300-GMSL2-H110SA (Certified by Sensing)
-
-[SG5-IMX490C-5300-GMSL2-H110SA](https://www.sensing-world.com/en/pd.jsp?id=24#_jcp=2) is a 5 megapixels automotive camera for automotive surround view, ADAS and viewing fusion.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG5-IMX490C-5300-GMSL2-H110SA*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG5>H100SA>SG5-IMX490C-5300-GMSL2-H110SA.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | Camera\_SG5\_IMX490C\_5300\_GMSL2\_H110SA |
-| --- | --- |
-| focalLength | 4.260000228881836 |
-| focusDistance | 220.0 |
-| fStop | 2.799999952316284 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 8.640000343322754 |
-| verticalAperture | 5.579999923706055 |
-| clippingRange | (1, 1000000) |
-| cameraProjectionType | fisheyeOrthographic |
-| nominalWidth | 2880.0 |
-| nominalHeight | 1860.0 |
-| opticalCenterX | 1442.3316650390625 |
-| opticalCenterY | 926.6644287109375 |
-| maxFOV | 110.0 |
-| polyK0 | 0.6106576919555664 |
-| polyK1 | -0.11334560066461563 |
-| polyK2 | -0.014692608267068863 |
-| polyK3 | 0.9237731099128723 |
-| polyK4 | -0.011052233166992664 |
-| polyK5 | -0.051484767347574234 |
-| p0 | 2.2259799152379856e-05 |
-| p1 | -7.929380080895498e-05 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Waterproof: IP67
-* Dimensions: 30 mm (length) by 22.5 mm (depth) by 30 mm (height)
-* Operating Temperature: -40C to 85C
-* Multi camera synchronization support
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG5-IMX490C-5300-GMSL2-Hxxx series product page.](https://www.sensing-world.com/en/pd.jsp?id=24#_jcp=2)
-
-#### SG8S-AR0820C-5300-G2A-H30YA Camera (Certified by Sensing)
-
-[SG8S-AR0820C-5300-G2A-H30YA](https://www.sensing-world.com/en/pd.jsp?id=26#_jcp=2) is a 4k high performance automotive grade camera that supports advanced on sensor HDR and multi-camera synchronization.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG8S-AR0820C-5300-G2A-H30YA*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG8>H30YA>SG8S-AR0820C-5300-G2A-H30YA.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | SG8S\_AR0820C\_5300\_G2A\_H30YA\_01 |
-| --- | --- |
-| focalLength | 15.300000190734863 |
-| focusDistance | 7070.0 |
-| fStop | 1.600000023841858 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 8.064000129699707 |
-| verticalAperture | 4.535999774932861 |
-| clippingRange | (1, 1000000) |
-| cameraProjectionType | pinhole |
-| nominalWidth | 3840.0 |
-| nominalHeight | 2160.0 |
-| opticalCenterX | 1864.240478515625 |
-| opticalCenterY | 986.3945922851562 |
-| maxFOV | 30.0 |
-| polyK0 | -0.6564998626708984 |
-| polyK1 | -4.156541347503662 |
-| polyK2 | 245.6761932373047 |
-| polyK3 | -0.43839189410209656 |
-| polyK4 | -4.5701212882995605 |
-| polyK5 | 251.74969482421875 |
-| p0 | -0.000658363220281899 |
-| p1 | 8.901000114747148e-07 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 40 mm (length) by 23 mm (depth) by 40 mm (height)
-* Operating Temperature: -40C to 85C
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG8-AR820C-5300-G2A-Hxxx series cameras product page.](https://www.sensing-world.com/en/pd.jsp?id=26#_jcp=2)
-
-#### SG8S-AR0820C-5300-G2A-H60SA Camera (Certified by Sensing)
-
-[SG8S-AR0820C-5300-G2A-H60SA](https://www.sensing-world.com/en/pd.jsp?id=26#_jcp=2) is a 4k high performance automotive grade camera that supports advanced on sensor HDR and multi-camera synchronization.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG8S-AR0820C-5300-G2A-H60SA*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG8>H60SA>SG8S-AR0820C-5300-G2A-H60SA.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | SG8S\_AR0820C\_5300\_G2A\_H60SA\_01 |
-| --- | --- |
-| focalLength | 7.869999885559082 |
-| focusDistance | 1670.0 |
-| fStop | 1.7999999523162842 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 8.064000129699707 |
-| verticalAperture | 4.535999774932861 |
-| clippingRange | (1, 1000000) |
-| cameraProjectionType | fisheyeEquidistant |
-| nominalWidth | 3840.0 |
-| nominalHeight | 2160.0 |
-| opticalCenterX | 1919.1090087890625 |
-| opticalCenterY | 1087.7274169921875 |
-| maxFOV | 60.0 |
-| polyK0 | 0.8600332140922546 |
-| polyK1 | -0.30780455470085144 |
-| polyK2 | -0.05103735625743866 |
-| polyK3 | 1.5231009721755981 |
-| polyK4 | 0.0005489090108312666 |
-| polyK5 | -0.25151902437210083 |
-| p0 | 6.143400241853669e-05 |
-| p1 | -4.332419848651625e-05 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 40 mm (length) by 23 mm (depth) by 40 mm (height)
-* Operating Temperature: -40C to 85C
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG8-AR820C-5300-G2A-Hxxx series cameras product page.](https://www.sensing-world.com/en/pd.jsp?id=26#_jcp=2)
-
-#### SG8S-AR0820C-5300-G2A-H120YA Camera (Certified by Sensing)
-
-[SG8S-AR0820C-5300-G2A-H120YA](https://www.sensing-world.com/en/pd.jsp?id=26#_jcp=2) is a 4k high performance automotive grade camera that supports advanced on sensor HDR and multi-camera synchronization.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Sensing>Sensing SG8S-AR0820C-5300-G2A-H120YA*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Sensing>SG8>H120YA>SG8S-AR0820C-5300-G2A-H120YA.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | SG8S\_AR0820C\_5300\_G2A\_H120YA\_01 |
-| --- | --- |
-| focalLength | 4.010000228881836 |
-| focusDistance | 480.0 |
-| fStop | 1.600000023841858 |
-| projection | perspective |
-| stereoRole | mono |
-| horizontalAperture | 8.064000129699707 |
-| verticalAperture | 4.535999774932861 |
-| clippingRange | (1, 1000000) |
-| cameraProjectionType | fisheyeEquidistant |
-| nominalWidth | 3840.0 |
-| nominalHeight | 2160.0 |
-| opticalCenterX | 1919.1090087890625 |
-| opticalCenterY | 1087.7274169921875 |
-| maxFOV | 120.0 |
-| polyK0 | 0.8600332140922546 |
-| polyK1 | -0.30780455470085144 |
-| polyK2 | -0.05103735625743866 |
-| polyK3 | 1.5231009721755981 |
-| polyK4 | 0.0005489090108312666 |
-| polyK5 | -0.25151902437210083 |
-| p0 | 6.143400241853669e-05 |
-| p1 | -4.332419848651625e-05 |
-| s0 | 0.0 |
-| s1 | 0.0 |
-| s2 | 0.0 |
-| s3 | 0.0 |
-| physicalDistortionCoefficients | Not Applicable |
-| physicalDistortionModel | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 40 mm (length) by 23 mm (depth) by 40 mm (height)
-* Operating Temperature: -40C to 85C
-
-Note
-
-For the datasheet and full list of specifications, visit the [SG8-AR820C-5300-G2A-Hxxx series cameras product page.](https://www.sensing-world.com/en/pd.jsp?id=26#_jcp=2)
-
-### SICK
-
-#### Inspector83x (Certified by SICK)
-
-##### Inspector83x (Certified)
-
-The [SICK Inspector83x](https://www.sick.com/inspector83x) is a 2D camera, which helps to rapidly solve vision applications such as quality assurance, defect detection, and sorting.
-
-###### Features and Specification
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [Inspector83x product page](https://www.sick.com/inspector83x).
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>SICK>Inspector83x*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>Inspector83x>SICK\_Inspector83x.usd*
-
-## Depth Sensors
-
-For more information about depth sensor modeling in Isaac Sim, see [here](Sensors.md).
-
-### Realsense
-
-#### Realsense D455 (Certified by Realsense)
-
-##### Realsense D455 (Certified)
-
-The [Realsense D455](https://realsenseai.com/products/real-sense-depth-camera-d455f) consists of multiple RGB and depth image sensors and a 6-axis IMU.
-
-###### Features and Specification
-
-**Other Features**
-
-* Dimensions: 124 mm (length) by 25 mm (depth) by 29 mm (height)
-* IMU: Bosch BM1055
-* Ideal Range: 0.6m to 6m
-* Minimum Depth Distance at Max resolution: 52cm
-* Depth accuracy: under 2% at 4m
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [D455 product page](https://realsenseai.com/products/real-sense-depth-camera-d455f).
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Realsense>Realsense D455*
-
-Camera Attributes
-
-Camera Features
-
-| name | Camera\_Pseudo\_Depth | Camera\_OmniVision\_OV9782\_Color | Camera\_OmniVision\_OV9782\_Left | Camera\_OmniVision\_OV9782\_Right |
-| --- | --- | --- | --- | --- |
-| focalLength | 1.9299999475479126 | 1.9299999475479126 | 1.9299999475479126 | 1.9299999475479126 |
-| focusDistance | 0.6000000238418579 | 0.5 | 0.5 | 0.5 |
-| fStop | 2.0 | 2.0 | 2.0 | 2.0 |
-| projection | perspective | perspective | perspective | perspective |
-| stereoRole | mono | mono | left | right |
-| horizontalAperture | 3.8959999084472656 | 3.8959999084472656 | 3.8959999084472656 | 3.8959999084472656 |
-| verticalAperture | 2.453000068664551 | 2.453000068664551 | 2.453000068664551 | 2.453000068664551 |
-| clippingRange | (0.01, 1000000) | (0.01, 1000000) | (0.01, 1000000) | (0.01, 1000000) |
-| cameraProjectionType | fisheyeEquidistant | fisheyeEquidistant | fisheyeEquidistant | fisheyeEquidistant |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 100.5999984741211 | 98.0 | 98.0 | 98.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-
-IMU to RealSense transformation in Isaac Sim
-
-IMU Sensor transformation
-
-| Transformation | x | y | z |
-| --- | --- | --- | --- |
-| Rotation (degrees) | 0.0 | 0.0 | 0.0 |
-| Translation (meters) | 0.016 | -0.01728 | 0.0074 |
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Realsense>D455>rsd455.usd*
-
-#### Realsense D457 (Certified by Realsense)
-
-##### Realsense D457
-
-The [Realsense D457](https://www.realsenseai.com/products/d457-gmsl-fakra/) is a ruggedized, IP65-rated stereo depth camera featuring a GMSL/FAKRA interface for secure, long-distance high-bandwidth connectivity. It utilizes the same optical module as the D455 and is designed for autonomous mobile robots (AMRs) and automotive infotainment.
-
-###### Features and Specification
-
-**Other Features**
-
-* Dimensions: 124 mm (length) by 36 mm (depth) by 29 mm (height)
-* Environment: Indoor/Outdoor (IP65 Rated)
-* Vision Processor: Vision Processor D4 Board V5
-* Sensors: Global Shutter (Depth and RGB)
-* Depth FOV: 87° × 58° (Resolution up to 1280 × 720 at 90 fps)
-* RGB FOV: 90° × 65° (Resolution up to 1280 × 800 at 60 fps)
-* Minimum Depth Distance: 26-52 cm
-* Connectors: GMSL/FAKRA (Maxim Integrated), USB-C
-* IMU: Built-in 6-axis IMU
-
-> ℹ️ **Note**
-> For the full datasheet, visit the [D457 Datasheet](https://www.realsenseai.com/wp-content/uploads/2023/01/Intel-RealSense-D457-Datasheet-January2023.pdf).
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Realsense>Realsense D457*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Realsense>D457>rsd457.usd*
-
-Camera Attributes
-
-Camera Features
-
-| name | Camera\_Pseudo\_Depth | Camera\_OmniVision\_OV9782\_Color | Camera\_OmniVision\_OV9782\_Left | Camera\_OmniVision\_OV9782\_Right |
-| --- | --- | --- | --- | --- |
-| focalLength | 1.9299999475479126 | 1.9299999475479126 | 1.9299999475479126 | 1.9299999475479126 |
-| focusDistance | 0.6000000238418579 | 0.5 | 0.5 | 0.5 |
-| fStop | 2.0 | 2.0 | 2.0 | 2.0 |
-| projection | perspective | perspective | perspective | perspective |
-| stereoRole | mono | mono | left | right |
-| horizontalAperture | 3.8959999084472656 | 3.8959999084472656 | 3.8959999084472656 | 3.8959999084472656 |
-| verticalAperture | 2.453000068664551 | 2.453000068664551 | 2.453000068664551 | 2.453000068664551 |
-| clippingRange | (0.01, 1000000) | (0.01, 1000000) | (0.01, 1000000) | (0.01, 1000000) |
-| cameraProjectionType | fisheyeEquidistant | fisheyeEquidistant | fisheyeEquidistant | fisheyeEquidistant |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 100.5999984741211 | 98.0 | 98.0 | 98.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-
-IMU to RealSense transformation in Isaac Sim
-
-IMU Sensor transformation
-
-| Transformation | x | y | z |
-| --- | --- | --- | --- |
-| Rotation (degrees) | 0.0 | 0.0 | 0.0 |
-| Translation (meters) | 0.016 | -0.01728 | 0.0074 |
-
-#### Realsense D555 (Certified by Realsense)
-
-##### Realsense D555
-
-The [Realsense D555](https://www.realsenseai.com/products/d555-poe/) is a ruggedized, IP65-rated stereo depth camera designed for industrial and outdoor environments. It features the new RealSense Vision SoC V5, on-chip Power over Ethernet (PoE), and global shutter sensors for both RGB and Depth.
-
-###### Features and Specification
-
-**Other Features**
-
-* Dimensions: 167 mm (length) by 42 mm (depth) by 48 mm (height)
-* Environment: Indoor/Outdoor (IP65 Rated)
-* Vision Processor: RealSense Vision SoC V5
-* Sensors: Global Shutter (Depth and RGB)
-* Depth FOV: 87° × 58° (Resolution up to 1280 × 720 at 90 fps)
-* RGB FOV: 90° × 65° (Resolution up to 1280 × 800 at 60 fps)
-* Minimum Depth Distance: 26-52 cm
-* Connectors: PoE (RJ45), USB-C (Power/Data), GMSL/FAKRA, External HW Sync via USB
-* Native ROS Support: Powered by SafeDDS (ISO 26262-certified) and interoperable with Fast DDS, enabling plug-and-play ROS 2 streaming over Ethernet without additional installation.
-
-> ℹ️ **Note**
-> For the full datasheet, visit the [D555 Datasheet](https://www.realsenseai.com/wp-content/uploads/2025/08/D555-Datasheet-v1.1.pdf).
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Realsense>Realsense D555*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Realsense>D555>rsd555.usd*
-
-Camera Attributes
-
-Camera Features
-
-| name | Camera\_Pseudo\_Depth | Camera\_OmniVision\_OV9782\_Color | Camera\_OmniVision\_OV9782\_Left | Camera\_OmniVision\_OV9782\_Right |
-| --- | --- | --- | --- | --- |
-| focalLength | 1.9299999475479126 | 1.9299999475479126 | 1.9299999475479126 | 1.9299999475479126 |
-| focusDistance | 0.6000000238418579 | 0.5 | 0.5 | 0.5 |
-| fStop | 2.0 | 2.0 | 2.0 | 2.0 |
-| projection | perspective | perspective | perspective | perspective |
-| stereoRole | mono | mono | left | right |
-| horizontalAperture | 3.8959999084472656 | 3.8959999084472656 | 3.8959999084472656 | 3.8959999084472656 |
-| verticalAperture | 2.453000068664551 | 2.453000068664551 | 2.453000068664551 | 2.453000068664551 |
-| clippingRange | (0.01, 1000000) | (0.01, 1000000) | (0.01, 1000000) | (0.01, 1000000) |
-| cameraProjectionType | fisheyeEquidistant | fisheyeEquidistant | fisheyeEquidistant | fisheyeEquidistant |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 100.5999984741211 | 98.0 | 98.0 | 98.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-
-IMU to RealSense transformation in Isaac Sim
-
-IMU Sensor transformation
-
-| Transformation | x | y | z |
-| --- | --- | --- | --- |
-| Rotation (degrees) | 0.0 | 0.0 | 0.0 |
-| Translation (meters) | 0.016 | -0.01728 | 0.0074 |
-
-### Orbbec
-
-#### Orbbec Gemini 2 (Certified by Orbbec)
-
-The [Orbbec Gemini 2](https://www.orbbec.com/products/stereo-vision-camera/gemini-2/) is a depth camera based on Active Stereo IR technology.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Orbbec>Orbbec Gemini 2*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Orbbec>Gemini 2>orbbec\_gemini2\_V1.0.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | Stream\_rgb | Stream\_depth | Stream\_ir\_left | Stream\_ir\_right |
-| --- | --- | --- | --- | --- |
-| focalLength | 2.9700000286102295 | 1.809999942779541 | 1.809999942779541 | 1.809999942779541 |
-| focusDistance | 80.0 | 45.0 | 45.0 | 45.0 |
-| fStop | 0.0 | 0.0 | 0.0 | 0.0 |
-| projection | perspective | perspective | perspective | perspective |
-| stereoRole | mono | mono | left | right |
-| horizontalAperture | 5.539000034332275 | 3.619999885559082 | 3.880000114440918 | 3.880000114440918 |
-| verticalAperture | 3.0920000076293945 | 2.440000057220459 | 2.440000057220459 | 2.440000057220459 |
-| clippingRange | (0.005, 1000) | (0.005, 1000) | (0.005, 1000) | (0.005, 1000) |
-| cameraProjectionType | pinhole | pinhole | pinhole | pinhole |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 200.0 | 200.0 | 200.0 | 200.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 90 mm (length) by 25 mm (depth) by 30 mm (height)
-* IMU supported with multi camera synchronization
-* Ideal Range: 0.15m to 10m
-* Depth accuracy: under 2% at 2m
-
-Note
-
-For the datasheet and full list of specifications, visit the [Gemini 2 product page.](https://www.orbbec.com/products/stereo-vision-camera/gemini-2)
-
-#### Orbbec Femto Mega (Certified by Orbbec)
-
-The [Orbbec Femto Mega](https://www.orbbec.com/products/tof-camera/femto-mega/) is a programmable multi-mode Depth and RGB camera.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Orbbec>Orbbec FemtoMega*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Orbbec>FemtoMega>orbbec\_femtomega\_v1.0.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | camera\_rgb | camera\_tof\_nfov | camera\_tof\_wfov |
-| --- | --- | --- | --- |
-| focalLength | 3.25 | 1.690000057220459 | 1.690000057220459 |
-| focusDistance | 150.0 | 44.0 | 44.0 |
-| fStop | 0.0 | 0.0 | 0.0 |
-| projection | perspective | perspective | perspective |
-| stereoRole | mono | mono | mono |
-| horizontalAperture | 5.449999809265137 | 2.5899999141693115 | 5.849999904632568 |
-| verticalAperture | 3.0999999046325684 | 2.1500000953674316 | 5.849999904632568 |
-| clippingRange | (0.01, 1000000) | (0.01, 1000) | (0.01, 1000) |
-| cameraProjectionType | pinhole | pinhole | pinhole |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 200.0 | 200.0 | 200.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 115mm (length) by 145 mm (depth) by 40mm (height)
-* IMU supported
-* Ideal Range: 0.25m to 5.46m
-* Depth accuracy: under 11mm + 0.1% distance
-
-Note
-
-For the datasheet and full list of specifications, visit the [Femto Mega product page.](https://www.orbbec.com/products/tof-camera/femto-mega/)
-
-#### Orbbec Gemini 335 (Certified by Orbbec)
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Orbbec>Orbbec Gemini 335*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Orbbec>Gemini335>orbbec\_gemini\_335.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | Stream\_rgb | Stream\_ir\_left | Stream\_ir\_right |
-| --- | --- | --- | --- |
-| focalLength | 2.9700000286102295 | 1.809999942779541 | 1.809999942779541 |
-| focusDistance | 80.0 | 45.0 | 45.0 |
-| fStop | 0.0 | 0.0 | 0.0 |
-| projection | perspective | perspective | perspective |
-| stereoRole | mono | right | left |
-| horizontalAperture | 5.539000034332275 | 3.880000114440918 | 3.880000114440918 |
-| verticalAperture | 3.0920000076293945 | 2.440000057220459 | 2.440000057220459 |
-| clippingRange | (0.005, 1000) | (0.005, 1000) | (0.005, 1000) |
-| cameraProjectionType | pinhole | pinhole | pinhole |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 200.0 | 200.0 | 200.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable |
-
-#### Orbbec Gemini 335L (Certified by Orbbec)
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Orbbec>Orbbec Gemini 335L*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Orbbec>Gemini335L>orbbec\_gemini\_335L.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | Camera\_ir\_left | Camera\_ir\_right | Camera\_rgb |
-| --- | --- | --- | --- |
-| focalLength | 1.809999942779541 | 1.809999942779541 | 1.809999942779541 |
-| focusDistance | 45.0 | 45.0 | 0.44999998807907104 |
-| fStop | 0.0 | 0.0 | 0.0 |
-| projection | perspective | perspective | perspective |
-| stereoRole | mono | mono | mono |
-| horizontalAperture | 3.8399999141693115 | 3.8399999141693115 | 3.8399999141693115 |
-| verticalAperture | 2.4000000953674316 | 2.4000000953674316 | 2.4000000953674316 |
-| clippingRange | (0.005, 100000) | (0.005, 100000) | (0.005, 100000) |
-| cameraProjectionType | pinhole | pinhole | pinhole |
-| nominalWidth | 1936.0 | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 | 600.37482 |
-| maxFOV | 200.0 | 200.0 | 200.0 |
-| polyK0 | 0.0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable | Not Applicable |
-
-### Stereolabs
-
-#### ZED X (Certified by Stereolabs)
-
-The [ZED X Stereo Camera](https://www.stereolabs.com/zed-x/) from Stereolabs consists of two 1200p 60fps RGB image sensors and a 6-axis IMU, all simulated in the NVIDIA Isaac Sim.
-
-To create the camera from the menu: *Create>Sensors>Camera and Depth Sensors>Stereolabs>ZED\_X*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Stereolabs>ZED\_X>ZED\_X.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | CameraLeft | CameraRight |
-| --- | --- | --- |
-| focalLength | 2.2079999446868896 | 2.2079999446868896 |
-| focusDistance | 28.0 | 28.0 |
-| fStop | 0.0 | 0.0 |
-| projection | perspective | perspective |
-| stereoRole | left | right |
-| horizontalAperture | 5.760000228881836 | 5.760000228881836 |
-| verticalAperture | 3.240000009536743 | 3.240000009536743 |
-| clippingRange | (0.01, 100000) | (0.01, 100000) |
-| cameraProjectionType | pinhole | pinhole |
-| nominalWidth | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 |
-| maxFOV | 200.0 | 200.0 |
-| polyK0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 163.4 mm (length) by 31.8 mm (depth) by 36.7 mm (height)
-* Operating Temperature: -20C to 55C
-
-IMU to ZED X transformation in Isaac Sim
-
-IMU Sensor transformation
-
-| Transformation | x | y | z |
-| --- | --- | --- | --- |
-| Rotation (degrees) | -90.0 | 0.0 | 0.0 |
-| Translation (meters) | 0.06 | -0.0 | 0.00185 |
-
-Note
-
-For the datasheet and full list of specifications, visit the [ZED X datasheet](https://www.stereolabs.com/datasheets), for usage in Isaac Sim, see [Stereolabs Documentation](https://www.stereolabs.com/docs/isaac-sim).
-
-#### ZED X Mini (Certified by Stereolabs)
-
-The [ZED X Mini Stereo Camera](https://www.stereolabs.com/zed-x/) from Stereolabs consists of two 1200p 60fps RGB image sensors and a 6-axis IMU, all simulated in the NVIDIA Isaac Sim.
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Stereolabs>ZED\_X\_mini>ZED\_X\_Mini.usd*
-
-Features and Specification
-
-Camera Features
-
-| name | CameraRight | CameraLeft |
-| --- | --- | --- |
-| focalLength | 2.2079999446868896 | 2.2079999446868896 |
-| focusDistance | 28.0 | 28.0 |
-| fStop | 0.0 | 0.0 |
-| projection | perspective | perspective |
-| stereoRole | right | left |
-| horizontalAperture | 5.760000228881836 | 5.760000228881836 |
-| verticalAperture | 3.240000009536743 | 3.240000009536743 |
-| clippingRange | (0.01 100000) | (0.01 100000) |
-| cameraProjectionType | pinhole | pinhole |
-| nominalWidth | 1936.0 | 1936.0 |
-| nominalHeight | 1216.0 | 1216.0 |
-| opticalCenterX | 970.94244 | 970.94244 |
-| opticalCenterY | 600.37482 | 600.37482 |
-| maxFOV | 200.0 | 200.0 |
-| polyK0 | 0.0 | 0.0 |
-| polyK1 | 0.00245 | 0.00245 |
-| polyK2 | 0.0 | 0.0 |
-| polyK3 | 0.0 | 0.0 |
-| polyK4 | 0.0 | 0.0 |
-| polyK5 | 0.0 | 0.0 |
-| p0 | -0.00037 | -0.00037 |
-| p1 | -0.00074 | -0.00074 |
-| s0 | -0.00058 | -0.00058 |
-| s1 | -0.00022 | -0.00022 |
-| s2 | 0.00019 | 0.00019 |
-| s3 | -0.0002 | -0.0002 |
-| physicalDistortionCoefficients | Not Applicable | Not Applicable |
-| physicalDistortionModel | Not Applicable | Not Applicable |
-
-**Other Features**
-
-* Dimensions: 93.6 mm (length) by 31.8 mm (depth) by 36.7 mm (height)
-* Operating Temperature: -20C to 55C
-
-IMU to ZED X Mini transformation in Isaac Sim
-
-IMU Sensor transformation
-
-| Transformation | x | y | z |
-| --- | --- | --- | --- |
-| Rotation (degrees) | -90.0 | 0.0 | 0.0 |
-| Translation (meters) | 0.06 | -0.0 | 0.00185 |
-
-Note
-
-For the datasheet and full list of specifications, visit the [ZED X Mini datasheet](https://www.stereolabs.com/datasheets), for usage in Isaac Sim, see [Stereolabs Documentation](https://www.stereolabs.com/docs/isaac-sim).
+After the cubes land, the scene looks like the following image:
 
 ---
 
-# Non-Visual Sensors
+<!-- page: sensors/index | Sensors -->
 
-Isaac Sim models many types of non-visual sensors models, with digital twins found in the Content Browser under `Isaac Sim/Sensors`, organized into subfolders by manufacturer.
+# Sensors
 
-Some non-visual sensor types do not have digital twins. For more information about these sensors,
-including how to create them from the GUI, follow the links below:
+Isaac Sim sensor simulation extensions simulate ground truth perception and physics-based sensors and provide a library of realistic sensor models.
 
-* [Contact sensors](Sensors.md)
-* [IMU sensors](Sensors.md)
-* [Lightbeam sensors](Sensors.md)
-* [PhysX Lidars](Sensors.md)
-* [RTX Radars](Sensors.md)
-
-## RTX Lidars
-
-RTX Lidars marked as “certified” have Lidar configurations verified by the sensor manufacturer and tested before release.
-
-Some Lidar models feature multiple configurations or profiles, which are implemented as [USD Variants](https://docs.omniverse.nvidia.com/workflows/latest/variant-workflows.html).
-In those cases, the available variants and their characteristics will also be provided as tables in the appropriate section below.
-
-### NVIDIA
-
-There are several example Lidar configuration files that ship with Isaac Sim. Note none of these Lidars have a mesh,
-so only a prim will appear in the Stage window when they are created. To create them via the UI, select the appropriate
-option below from the menu: *Create>Sensors>RTX Lidar>NVIDIA*.
-
-* **Example Rotary 2D** - a 10Hz rotary Lidar configuration with emitters in a single plane.
-* **Example Rotary** - a 10Hz rotary Lidar configuration with emitters in a single plane.
-* **Example Rotary Beams** - a 10Hz rotary Lidar configuration using a Gaussian beam ray type.
-* **Example Solid State** - a solid state Lidar configuration.
-* **Example Solid State Beams** - a solid state Lidar configuration using a Gaussian beam ray type.
-* **Simple Example Solid State** - a simple 12-emitter solid state Lidar configuration, used to debug solid state Lidar issues.
-
-### HESAI
-
-#### XT32 SD10
-
-[HESAI XT32 SD10](https://www.hesaitech.com/product/xt32/) is a high precision, 32 Channels 360 degrees spinning mid range Lidar.
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>HESAI>XT32 SD10*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>HESAI>XT32\_SD10>HESAI\_XT32\_SD10.usd*
-
-Features and Specification
-
-XT32 SD10 Features
-
-| name | XT-32 10hz |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20000 |
-| numberOfEmitters | 32 |
-| nearRangeM | 0.05 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.004 |
-| rangeAccuracyM | 0.02 |
-| minDistBetweenEchos | 0.05 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 80.0 |
-| wavelengthNm | 905.0 |
-| pulseTimeNs | 10 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.015 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.0 |
-| maxReturns | 2 |
-
-**Other Features**
-
-* Dimensions: 100 mm (Top Diameter) by 103 mm (Bottom Diameter) by 76.0 mm (Height)
-
-Note
-
-For the datasheet and full list of specifications, visit the [XT32 SD10 product page.](https://www.hesaitech.com/product/xt32/)
-
-### Ouster
-
-#### OS0
-
-[Ouster OS0](https://ouster.com/products/hardware/os0-lidar-sensor) is a high precision Lidar for autonomous vehicles, heavy machinery, robot, and mapping solutions. Isaac Sim has several pre-configured frequencies and resolutions that can be added to the stage easily.
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>Ouster>OS0*, then select the desired sensor configuration.
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Ouster>OS0>OS0.usd*
-
-Features and Specification
-
-OS0 Rev6 Features
-
-10 Hz
-
-512 Resolution
-
-Variant: OS0\_REV6\_128ch10hz512res
-
-| name | OS0 REV6 128 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 50.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 20.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS0\_REV6\_128ch10hz1024res
-
-| name | OS0 REV6 128 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 50.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 20.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS0\_REV6\_128ch10hz2048res
-
-| name | OS0 REV6 128 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 50.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 20.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-20 Hz
-
-512 Resolution
-
-Variant: OS0\_REV6\_128ch20hz512res
-
-| name | OS0 REV6 128 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 50.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 20.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS0\_REV6\_128ch20hz1024res
-
-| name | OS0 REV6 128 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 50.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 20.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-OS0 Rev7 Features
-
-10 Hz
-
-512 Resolution
-
-Variant: OS0\_REV7\_128ch10hz512res
-
-| name | OS0 REV7 128 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 75.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 35.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS0\_REV7\_128ch10hz1024res
-
-| name | OS0 REV7 128 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 75.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 35.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS0\_REV7\_128ch10hz2048res
-
-| name | OS0 REV7 128 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 75.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 35.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-20 Hz
-
-512 Resolution
-
-Variant: OS0\_REV7\_128ch20hz512res
-
-| name | OS0 REV7 128 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 75.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 35.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS0\_REV7\_128ch20hz1024res
-
-| name | OS0 REV7 128 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 75.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 35.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-**Other Features**
-
-* Rotation Rate: 10 or 20 hz (configurable)
-* Dimensions: 87 mm (Diameter) by 58.35 mm (Height). With thermal cap, height is 74.2 mm.
-* IMU supported: [InvenSense IAM-20680HT](https://invensense.tdk.com/download-pdf/iam-20680ht-datasheet/)
-
-Note
-
-For the datasheet and full list of specifications, visit the [OS0 product page.](https://ouster.com/products/hardware/os0-lidar-sensor)
-
-#### OS1
-
-[Ouster OS1](https://ouster.com/products/hardware/os1-lidar-sensor) is a high precision Lidar for autonomous vehicles, heavy machinery, robot, and mapping solutions.
-Isaac Sim has several pre-configured frequencies and resolutions that can be easily added to the stage.
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>Ouster>OS1*.
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Ouster>OS1>OS1.usd*
-
-Features and Specification
-
-OS1 Rev6 Features
-
-32 Channels 10 Hz
-
-512 Resolution
-
-Variant: OS1\_REV6\_32ch10hz512res
-
-| name | OS1 REV6 32 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 32 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS1\_REV6\_32ch10hz1024res
-
-| name | OS1 REV6 32 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 32 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS1\_REV6\_32ch10hz2048res
-
-| name | OS1 REV6 32 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 32 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-32 Channels 20 Hz
-
-512 Resolution
-
-Variant: OS1\_REV6\_32ch20hz512res
-
-| name | OS1 REV6 32 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 32 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS1\_REV6\_32ch20hz1024res
-
-| name | OS1 REV6 32 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 32 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-128 Channels 10 Hz
-
-512 Resolution
-
-Variant: OS1\_REV6\_128ch10hz512res
-
-| name | OS1 REV6 128 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS1\_REV6\_128ch10hz1024res
-
-| name | OS1 REV6 128 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS1\_REV6\_128ch10hz2048res
-
-| name | OS1 REV6 128 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-128 Channels 20 Hz
-
-512 Resolution
-
-Variant: OS1\_REV6\_128ch20hz512res
-
-| name | OS1 REV6 128 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS1\_REV6\_128ch20hz1024res
-
-| name | OS1 REV6 128 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.3 |
-| farRangeM | 120.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 55.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-OS1 Rev7 Features
-
-10 Hz
-
-512 Resolution
-
-Variant: OS1\_REV7\_128ch10hz512res
-
-| name | OS1 REV7 128 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 170.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 90.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS1\_REV7\_128ch10hz1024res
-
-| name | OS1 REV7 128 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 170.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 90.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS1\_REV7\_128ch10hz2048res
-
-| name | OS1 REV7 128 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 170.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 90.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-20 Hz
-
-512 Resolution
-
-Variant: OS1\_REV7\_128ch20hz512res
-
-| name | OS1 REV7 128 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 170.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 90.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS1\_REV7\_128ch20hz1024res
-
-| name | OS1 REV7 128 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.5 |
-| farRangeM | 170.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.025 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 90.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-**Other Features**
-
-* Dimensions: 87 mm (Diameter) by 58.35 mm (Height). With thermal cap, height is 74.2 mm.
-* IMU supported: [InvenSense IAM-20680HT](https://invensense.tdk.com/download-pdf/iam-20680ht-datasheet/)
-
-Note
-
-For the datasheet and full list of specifications, visit the [OS1 product page.](https://ouster.com/products/hardware/os1-lidar-sensor)
-
-#### OS2
-
-[Ouster OS2](https://ouster.com/products/hardware/os2-lidar-sensor) is a high precision Lidar for autonomous vehicles, heavy machinery, robot, and mapping solutions.
-Isaac Sim has several pre-configured frequencies and resolutions that can be easily added to the stage.
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>Ouster>OS2*.
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Ouster>OS2>OS2.usd*
-
-Features and Specification
-
-OS2 Rev6 Features
-
-10 Hz
-
-512 Resolution
-
-Variant: OS2\_REV6\_128ch10hz512res
-
-| name | OS2 REV6 128 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 128 |
-| nearRangeM | 1.0 |
-| farRangeM | 240.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 100.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS2\_REV6\_128ch10hz1024res
-
-| name | OS2 REV6 128 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 1.0 |
-| farRangeM | 240.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 100.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS2\_REV6\_128ch10hz2048res
-
-| name | OS2 REV6 128 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 1.0 |
-| farRangeM | 240.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 100.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-20 Hz
-
-512 Resolution
-
-Variant: OS2\_REV6\_128ch20hz512res
-
-| name | OS2 REV6 128 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 1.0 |
-| farRangeM | 240.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 100.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS2\_REV6\_128ch20hz1024res
-
-| name | OS2 REV6 128 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 1.0 |
-| farRangeM | 240.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.03 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 100.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-OS2 Rev7 Features
-
-10 Hz
-
-512 Resolution
-
-Variant: OS2\_REV7\_128ch10hz512res
-
-| name | OS2 REV7 128 10hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 5120 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.8 |
-| farRangeM | 350.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.02 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 200.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS2\_REV7\_128ch10hz1024res
-
-| name | OS2 REV7 128 10hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.8 |
-| farRangeM | 350.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.02 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 200.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-2048 Resolution
-
-Variant: OS2\_REV7\_128ch10hz2048res
-
-| name | OS2 REV7 128 10hz @ 2048 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.8 |
-| farRangeM | 350.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.02 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 200.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-20 Hz
-
-512 Resolution
-
-Variant: OS2\_REV7\_128ch20hz512res
-
-| name | OS2 REV7 128 20hz @ 512 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 10240 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.8 |
-| farRangeM | 350.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.02 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 200.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-1024 Resolution
-
-Variant: OS2\_REV7\_128ch20hz1024res
-
-| name | OS2 REV7 128 20hz @ 1024 resolution |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 20.0 |
-| reportRateBaseHz | 20480 |
-| numberOfEmitters | 128 |
-| nearRangeM | 0.8 |
-| farRangeM | 350.0 |
-| rangeResolutionM | 0.001 |
-| rangeAccuracyM | 0.02 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 200.0 |
-| wavelengthNm | 865.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.01 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.01 |
-| maxReturns | 2 |
-
-**Other Features**
-
-* Dimensions: 87 mm (Diameter) by 58.35 mm (Height). With thermal cap, height is 74.2 mm.
-* IMU supported: [InvenSense IAM-20680HT](https://invensense.tdk.com/download-pdf/iam-20680ht-datasheet/)
-
-Note
-
-For the datasheet and full list of specifications, visit the [OS2 product page.](https://ouster.com/products/hardware/os2-lidar-sensor)
-
-#### VLS 128
-
-[Ouster VLS 128](https://ouster.com/products/hardware/vls-128) is a long range, ultra high resolution 3D Lidar for autonomous vehicles.
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>Ouster>VLS 128*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Ouster>VLS\_128>Ouster\_VLS\_128.usd*
-
-Features and Specification
-
-VLS 128 Features
-
-| name | Velodyne VLS-128 |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 18761 |
-| numberOfEmitters | 128 |
-| nearRangeM | 1.0 |
-| farRangeM | 200.0 |
-| rangeResolutionM | 0.004 |
-| rangeAccuracyM | 0.02 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 120.0 |
-| wavelengthNm | 903.0 |
-| pulseTimeNs | 6 |
-| maxReturns | 2 |
-
-**Other Features**
-
-* Dimensions: 165.5 mm (Diameter) by 141.3 mm (Height)
-* Operating Temperature: -20C to 60C
-
-Note
-
-[VLS 128 product page.](https://ouster.com/products/hardware/vls-128)
-
-### SICK
-
-#### LRS4581R (Certified)
-
-The [SICK LRS4581R](https://www.sick.com/LRS4000) of the LRS4000 family is a 2D LiDAR sensor for large scanning ranges in outdoor applications or for localization tasks.
-
-##### Features and Specification
-
-| Profile | Scan frequency | Angular resolution |
-| --- | --- | --- |
-| Profile\_1 | 12.5 Hz | 0.02° |
-| Profile\_2 | 12.5 Hz | 0.04° |
-| Profile\_3 | 12.5 Hz | 0.06° |
-| Profile\_4 | 12.5 Hz | 0.1° |
-| Profile\_5 | 12.5 Hz | 0.12° |
-| Profile\_6 | 25 Hz | 0.04° |
-| Profile\_7 | 25 Hz | 0.08° |
-| Profile\_8 | 25 Hz | 0.12° |
-| Profile\_9 | 25 Hz | 0.2° |
-| Profile\_10 | 25 Hz | 0.24° |
-| Profile\_Extended\_1 | 12.5 Hz | 0.04° |
-| Profile\_Extended\_2 | 12.5 Hz | 0.08° |
-| Profile\_Extended\_3 | 12.5 Hz | 0.12° |
-| Profile\_Extended\_4 | 12.5 Hz | 0.24° |
-| Profile\_Extended\_5 | 25 Hz | 0.08° |
-| Profile\_Extended\_6 | 25 Hz | 0.16° |
-| Profile\_Extended\_7 | 25 Hz | 0.24° |
-| Profile\_Extended\_8 | 25 Hz | 0.48° |
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [LRS4581R product page](https://www.sick.com/LRS4000).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>LRS4581R*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>LRS4581R>SICK\_LRS4581R.usd*
-
-#### microScan3 (Certified)
-
-The [SICK microScan3](https://www.sick.com/microScan3) safety laser scanner stands for the protection of very different applications: from stationary to mobile, from simple to complex and delivers high-precision measurement data.
-
-##### Features and Specification
-
-| Profile | Protective field range | Scan frequency |
-| --- | --- | --- |
-| Profile\_1 | 4.0 m | 33.3 Hz |
-| Profile\_2 | 4.0 m | 25.0 Hz |
-| Profile\_3 | 5.5 m | 33.3 Hz |
-| Profile\_4 | 5.5 m | 25.0 Hz |
-| Profile\_5 | 9.0 m | 25.0 Hz |
-| Profile\_6 | 9.0 m | 20.0 Hz |
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [microScan3 product page](https://www.sick.com/microScan3).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>microScan3*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>microScan3>SICK\_microScan3.usd*
-
-#### MRS1104C (Certified)
-
-The [SICK MRS1104C](https://www.sick.com/MRS1000) of the MRS1000 family is a 3D LiDAR sensor for collision protection and assistance for all traveling objects in production facilities or reliable monitoring in traffic management and  building security.
-
-##### Features and Specification
-
-| Profile | Scan frequency | Angular resolution |
-| --- | --- | --- |
-| Profile\_1 | 12.5 Hz | 0.25° |
-| Profile\_2\_Interlaced | 6.25 Hz | 0.125° |
-| Profile\_3\_Interlaced | 3.125 Hz | 0.0625° |
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [MRS1104C product page](https://www.sick.com/MRS1000).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>MRS1104C*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>MRS1104C>SICK\_MRS1104C.usd*
-
-#### multiScan136 (Certified)
-
-The SICK [multiScan136](http://www.sick.com/multiScan100) of the multiScan100 family is a 3D LiDAR sensor for mobile and stationary applications and reliably detects drop-off edges and obstacles ahead.
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [multiScan136 product page](http://www.sick.com/multiScan100).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>multiScan136*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>multiScan136>SICK\_multiScan136.usd*
-
-#### multiScan165 (Certified)
-
-The SICK [multiScan165](http://www.sick.com/multiScan100) of the multiScan100 family is a 3D LiDAR sensor for mobile and stationary applications and reliably detects drop-off edges and obstacles ahead.
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [multiScan165 product page](http://www.sick.com/multiScan100).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>multiScan165*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>multiScan165>SICK\_multiScan165.usd*
-
-#### nanoScan3 (Certified)
-
-The [SICK nanoScan3](https://www.sick.com/nanoScan3) is the smallest safety laser scanner, which is well suited for the protection and localization of mobile platforms.
-
-##### Features and Specification
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [nanoScan3 product page](https://www.sick.com/nanoScan3).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>nanoScan3*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>nanoScan3>SICK\_nanoScan3.usd*
-
-#### picoScan150 (Certified)
-
-The [SICK picoScan150](http://www.sick.com/picoScan100) of the picoScan100 family is a 2D LiDAR sensor for solving demanding industrial applications such as collision avoidance or measurement and monitoring in indoor and outdoor areas.
-
-##### Features and Specification
-
-| Profile | Scan frequency | Angular resolution |
-| --- | --- | --- |
-| Profile\_1 | 15 Hz | 0.5° |
-| Profile\_2 | 15 Hz | 0.33° |
-| Profile\_3 | 20 Hz | 0.1° |
-| Profile\_4 | 20 Hz | 0.25° |
-| Profile\_5 | 25 Hz | 0.25° |
-| Profile\_6 | 30 Hz | 0.1° |
-| Profile\_7 | 40 Hz | 0.25° |
-| Profile\_8 | 50 Hz | 0.25° |
-| Profile\_9 | 15 Hz | 0.05° |
-| Profile\_10 | 40 Hz | 0.125° |
-| Profile\_11 | 15 Hz | 1.0° |
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [picoScan150 product page](http://www.sick.com/picoScan100).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>picoScan150*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>picoScan150>SICK\_picoScan150.usd*
-
-#### TiM781 (Certified)
-
-The [SICK TiM781](http://www.sick.com/TiM) of the TiM family is a 2D LiDAR sensor for collision protection for mobile applications, object measurement or monitoring of objects.
-
-> ℹ️ **Note**
-> For the datasheet and full list of specifications, visit the [TiM781 product page](http://www.sick.com/TiM).
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>SICK>TiM781*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>SICK>tim781.usd*
-
-### SLAMTEC
-
-#### RPLIDAR S2E
-
-[SLAMTEC RPLIDAR S2E](https://download-en.slamtec.com/api/download/rplidar-s2m1-RxE-datasheet/1.8?lang=en) is a low cost 360 degrees 2D laser scanner Lidar from SLAMTEC.
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>Slamtec>RPLIDAR S2E*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Slamtec>RPLIDAR\_S2E.usd*
-
-Features and Specification
-
-RPLIDAR S2E Features
-
-|  |  |
-| --- | --- |
-| name | RPLIDAR S2E |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 32000 |
-| numberOfEmitters | 1 |
-| nearRangeM | 0.05 |
-| farRangeM | 30.0 |
-| rangeResolutionM | 0.013 |
-| rangeAccuracyM | 0.03 |
-| minDistBetweenEchos | 0.05 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 10.0 |
-| wavelengthNm | 905.0 |
-| pulseTimeNs | 5 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.0 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.0 |
-| maxReturns | 1 |
-
-Note
-
-For the datasheet and full list of specifications, vist the [RPLIDAR S2 product page.](https://www.slamtec.com/en/support#rplidar-s2)
-
-### ZVISION
-
-#### ML-30s+ (Certified)
-
-[ZVISION ML-30s+](http://zvision.xyz/en/h-col-262.html) is a short range automotive grade solid state Lidar. Note there is no mesh for this lidar, so
-when it is created via the UI, only a prim will appear in the Stage window.
-
-Features and Specification
-
-ML-30s+ Features
-
-| name | ML-30s+ |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10 |
-| numberOfEmitters | 51200 |
-| numberOfChannels | 51200 |
-| nearRangeM | 0.2 |
-| farRangeM | 45.0 |
-| effectiveApertureSize | 0.01 |
-| focusDistM | 0.12 |
-| rangeResolutionM | 0.03 |
-| rangeAccuracyM | 0.03 |
-| minDistBetweenEchos | 0.2 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 270.0 |
-| wavelengthNm | 905.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.025 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.025 |
-| maxReturns | 2 |
-
-To create the sensor from the menu: *Create>Sensors>RTX Lidar>ZVISION>ML30S+*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>ZVISION>ZVISION\_ML30S.usda*
-
-Note
-
-For the datasheet and full list of specifications, visit the [ML-30s+ product page.](http://zvision.xyz/en/h-col-262.html)
-
-#### ML-Xs (Certified)
-
-[ZVISION ML-Xs](http://zvision.xyz/en/h-col-279.html) is a long range automotive high performance grade solid state Lidar. Note there is no mesh for this lidar, so
-when it is created via the UI, only a prim will appear in the Stage window.
-
-Features and Specification
-
-ML-30s+ Features
-
-| name | ML-Xs |
-| --- | --- |
-| type | lidar |
-| scanRateBaseHz | 10.0 |
-| reportRateBaseHz | 10 |
-| numberOfEmitters | 108000 |
-| numberOfChannels | 108000 |
-| nearRangeM | 0.5 |
-| farRangeM | 250 |
-| effectiveApertureSize | 0.01 |
-| focusDistM | 0.12 |
-| rangeResolutionM | 0.03 |
-| rangeAccuracyM | 0.05 |
-| minReflectance | 0.1 |
-| minReflectanceRange | 270.0 |
-| wavelengthNm | 1550.0 |
-| pulseTimeNs | 6 |
-| azimuthErrorMean | 0.0 |
-| azimuthErrorStd | 0.025 |
-| elevationErrorMean | 0.0 |
-| elevationErrorStd | 0.025 |
-| maxReturns | 2 |
-
-To create the Lidar prim: *Create>Sensors>RTX Lidar>ZVISION>MLXS*
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>ZVISION>ZVISION\_MLXS.usda*
-
-Note
-
-For the datasheet and full list of specifications, visit the [ML-Xs product page.](http://zvision.xyz/en/h-col-279.html)
-
-## Tactile Sensors
-
-### Tashan Technology
-
-#### Universal Tactile Sensor TS-F-A (Certified)
-
-[Tashan Technology Universal Tactile Sensor TS-F-A](https://github.com/TashanTec/Tashan-Isaac-Sim) is a tactile simulation model based on real products to advance research and innovation in robotic tactile perception technology and promote the development of embodied intelligent robots.
-
-Features and Specification
-
-Outputs 11 dimensional feature channels:
-:   * Proximity sensing [1]
-    * Tactile sensing [2-4]: Normal force, tangential force, tangential force direction
-    * Raw capacitance values [5-11]: 7-channel raw capacitance data
-
-To create the sensor from the Content Browser: *Isaac Sim>Sensors>Tashan>TS-F-A>TS-F-A.usd*
-
-Note
-
-For usage in Isaac Sim, visit the [Tashan Technology Tactile Simulation Platform User Manual.](https://github.com/TashanTec/Tashan-Isaac-Sim)
-
-## Sensor Gizmo in Viewport
-
-In Isaac Sim, the sensor functions are decoupled from physical meshes, and you can have sensors on stage without any mesh associated with the sensor. We use sensor gizmo to track the location of the actual sensing functions regardless of mesh. The gizmos are not visible by default, but you can toggle them on or off in the viewport.
-
-To toggle the sensor gizmos, go to **Viewport Menu** >  > **Show By Type** > **Sensors**.
-
+- [Camera Sensors](Sensors.md)
+- [Authoring a Camera Sensor USD Asset](Sensors.md)
+- [RTX Sensors](Sensors.md)
+- [Physics-based sensors](Sensors.md)
+- [PhysX SDK sensors](Sensors.md)
+- [Sensor Assets](Isaac_Sim_Assets.md)

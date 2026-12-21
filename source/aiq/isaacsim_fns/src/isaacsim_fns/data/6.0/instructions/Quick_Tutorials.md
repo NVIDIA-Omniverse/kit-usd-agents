@@ -1,10 +1,17 @@
 # Quick Tutorials
 
-If you are new to NVIDIA Isaac Sim, we recommend that you review the GUI references and complete the two tutorials listed below.
+Source: Isaac Sim 6.0.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.0.0/)
 
+- Quick Tutorials
 - Isaac Sim Basic Usage Tutorial
 - Basic Robot Tutorial
 - Tutorial Reference Table
+
+<!-- page: introduction/quickstart_index | Quick Tutorials -->
+
+# Quick Tutorials
+
+If you are new to NVIDIA Isaac Sim, we recommend that you review the GUI references and complete the two tutorials listed below.
 
 In the *Quick Tutorials*, all the actions that can be performed in the GUI, can be performed using Python. You can switch between performing actions in the GUI and in Python. Anything you make inside the GUI can be saved as part the USD file.
 
@@ -14,11 +21,11 @@ For example, you can create the world, include the actions needed for your robot
 
 If you are new to NVIDIA Isaac Sim and want to learn how to set up and rig robots, we **strongly recommend** exploring our comprehensive [Robot Setup Tutorials](Robot_Setup.md). These tutorials will teach you:
 
-* How to set up environments and stages
-* How to assemble and rig robots from basic shapes
-* How to add joints, articulations, and sensors
-* How to import and configure manipulators
-* Advanced techniques for complex robot structures
+- How to set up environments and stages
+- How to assemble and rig robots from basic shapes
+- How to add joints, articulations, and sensors
+- How to import and configure manipulators
+- Advanced techniques for complex robot structures
 
 The Robot Setup Tutorials are designed as a complete learning path that takes you from basic concepts to advanced robot rigging techniques. They are perfect for beginners who want to understand how to work with robots in Isaac Sim.
 
@@ -28,11 +35,13 @@ The Robot Setup Tutorials are designed as a complete learning path that takes yo
 
 After completing either the Robot Setup Tutorials or Quick Tutorials, explore these additional resources:
 
-* **Examples and Demos:** Access a library of examples and demos in [Examples](Examples.md) to explore use-cases and capabilities of NVIDIA Isaac Sim
-* **Available Assets:** Browse the [Assets](Isaac_Sim_Assets.md) section to see what assets are available to you
-* **Advanced Python API:** See [Build a Robot using Core Python API](Python_Scripting_and_Tutorials.md) for more complex tutorials
+- **Examples and Demos:** Access a library of examples and demos in [Examples](Examples.md) to explore use-cases and capabilities of NVIDIA Isaac Sim
+- **Available Assets:** Browse the [Assets](Isaac_Sim_Assets.md) section to see what assets are available to you
+- **Advanced Python API:** See [Build a Robot using Core Python API](Python_Scripting_and_Tutorials.md) for more complex tutorials
 
 ---
+
+<!-- page: introduction/quickstart_isaacsim | Isaac Sim Basic Usage Tutorial -->
 
 # Isaac Sim Basic Usage Tutorial
 
@@ -42,8 +51,8 @@ In this tutorial, you will go from a blank stage to a moving robot using your ch
 
 You can review the scripts in both workflows to see how they differ. Comparing and contrasting can help you understand how to perform the exact same tasks:
 
-* The **extension script** can be found in **Window > Examples > Robotics Examples**, then click on **Open Script** on the right upper corner of the browser.
-* The **standalone script** can be found in the `<isaac-sim-root-dir>/standalone_examples/tutorials/` folder.
+- The **extension script** can be found in **Window > Examples > Robotics Examples**, then click on **Open Script** on the right upper corner of the browser.
+- The **standalone script** can be found in the `<isaac-sim-root-dir>/standalone_examples/tutorials/` folder.
 
 You can try the “hot-reloading” feature out by editing any of the scripts in the Extension examples. Save the file and see the changes reflected immediately without shutting down the simulator.
 
@@ -53,31 +62,32 @@ For a description of workflow concepts, see [Workflows](Workflows.md).
 
 There are three tabs for this tutorial, all three perform the same actions and reach the same outcome. Go through the full page under the same tab to learn about each workflow. Toggle between tabs to compare the different workflows or to perform the tutorial steps for your environment.
 
-* GUI
-* Extensions
-* Standalone Python
+- GUI
+- Extensions
+- Standalone Python
 
-GUI
+**GUI**
 
 Launch
 
 1. Launch Isaac Sim from installation root folder.
 
-   Linux
+   **Linux**
 
-   ```python
+   ```bash
    cd ~/isaacsim
    ./isaac-sim.sh
    ```
 
-   Windows
+   **Windows**
 
-   ```python
+   ```bat
    cd C:\isaacsim
    isaac-sim.bat
    ```
 
    After the simulator is fully loaded, create a new scene:
+
 2. From the top Menu Bar, click **File > New**. The first time you launch Isaac Sim, it may take a five - ten minutes to complete.
 
 Add a Ground Plane
@@ -129,25 +139,24 @@ To add physics and collision properties to the cube:
 3. Select **Rigid Body with Colliders Preset** to add both physics and collision meshes to the object.
 4. Press the **Play** button to see the cube fall under gravity and collide with the ground plane.
 
-Extension
+**Extension**
 
 Launch
 
 We will demonstrate the property of an Extension workflow using an existing Extension module called the “Script Editor”. The Script Editor allows the users to interact with the stage using Python. You will see that we will be mostly using the same Python APIs as in the Standalone Python workflow. The difference between the two workflows will become clear when we start to interact with the simulation timeline, especially in the [next tutorial](Quick_Tutorials.md).
 
-Launch a fresh instance of Isaac Sim, go the top Menu Bar and click **Window > Script Editor**.
+Launch a fresh instance of Isaac Sim, go the top Menu Bar and click **Window > Script Editor**. The code snippets in this tab are sections from one runnable script and should be executed in order.
 
 Add a Ground Plane
 
 To add a ground plane using the interactive Python, copy paste the following snippet in the Script Editor and run it by clicking the **Run** button on the bottom.
 
 ```python
-import omni.usd
-from pxr import Sdf, UsdLux
+import isaacsim.core.experimental.utils.stage as stage_utils
+from isaacsim.core.experimental.objects import GroundPlane
 
-stage = omni.usd.get_context().get_stage()
-distantLight = UsdLux.DistantLight.Define(stage, Sdf.Path("/DistantLight"))
-distantLight.CreateIntensityAttr(300)
+stage_utils.create_new_stage()
+GroundPlane("/World/GroundPlane", positions=[0, 0, 0])
 ```
 
 Add a Light Source
@@ -158,12 +167,10 @@ You can add a light source to the scene to illuminate the objects in the scene. 
 2. Add a light source by copy-pasting the following snippet in the Script Editor and running it.
 
 ```python
-import omni.usd
-from pxr import Sdf, UsdLux
+from isaacsim.core.experimental.objects import DistantLight
 
-stage = omni.usd.get_context().get_stage()
-distantLight = UsdLux.DistantLight.Define(stage, Sdf.Path("/DistantLight"))
-distantLight.CreateIntensityAttr(300)
+distant_light = DistantLight("/DistantLight")
+distant_light.set_intensities(300)
 ```
 
 Add a Visual Cube
@@ -174,23 +181,48 @@ A “visual” cube is a cube with no physics properties attached. No mass, no c
 2. Add two cubes by copy-pasting the following snippet in the Script Editor and run it. We’ll keep one as visual-only, and add physics and collision properties to the other for comparison.
 
 ```python
-import omni.usd
-from pxr import Sdf, UsdLux
+from isaacsim.core.experimental.materials import PreviewSurfaceMaterial
+from isaacsim.core.experimental.objects import Cube
 
-stage = omni.usd.get_context().get_stage()
-distantLight = UsdLux.DistantLight.Define(stage, Sdf.Path("/DistantLight"))
-distantLight.CreateIntensityAttr(300)
+yellow_material = PreviewSurfaceMaterial("/Materials/yellow")
+yellow_material.set_input_values("diffuseColor", [1.0, 1.0, 0.0])
+
+cyan_material = PreviewSurfaceMaterial("/Materials/cyan")
+cyan_material.set_input_values("diffuseColor", [0.0, 1.0, 1.0])
+
+visual_cube = Cube(
+    paths="/visual_cube",
+    positions=[0, 0.5, 0.5],
+    sizes=0.3,
+)
+visual_cube.apply_visual_materials(yellow_material)
+
+test_cube = Cube(
+    paths="/test_cube",
+    positions=[0, -0.5, 0.5],
+    sizes=0.3,
+)
+test_cube.apply_visual_materials(cyan_material)
 ```
 
 Isaac Sim Core API are wrappers for raw USD and physics engine APIs. You can add a visual cube (without physics and color properties) using raw USD API. Notice that the raw USD API is more verbose, but gives you more control over each property.
 
 ```python
 import omni.usd
-from pxr import Sdf, UsdLux
+from pxr import Gf, UsdGeom
 
 stage = omni.usd.get_context().get_stage()
-distantLight = UsdLux.DistantLight.Define(stage, Sdf.Path("/DistantLight"))
-distantLight.CreateIntensityAttr(300)
+
+path = "/visual_cube_usd"
+cube_geom = UsdGeom.Cube.Define(stage, path)
+cube_prim = stage.GetPrimAtPath(path)
+size = 0.5
+offset = Gf.Vec3f(1.5, -0.2, 1.0)
+cube_geom.CreateSizeAttr(size)
+if not cube_prim.HasAttribute("xformOp:translate"):
+    UsdGeom.Xformable(cube_prim).AddTranslateOp().Set(offset)
+else:
+    cube_prim.GetAttribute("xformOp:translate").Set(offset)
 ```
 
 Add Physics and Collision Properties
@@ -199,36 +231,34 @@ Common physics properties are mass and inertia matrix, which are the properties 
 
 Physics and collision properties can be added separately, so that you can have an object that collides with other objects but does not fall under gravity, or falls under gravity but does not collide with other objects. But in many cases, they are added together.
 
-In Isaac Sim core API, we’ve written wrappers for frequently used objects with all its physics and collision properties attached. You can add a cube with physics and collision properties using the following snippet.
+With the core APIs, you can add a new cube with physics and collision by creating a cube and then applying rigid body and collision APIs.
 
 ```python
-import numpy as np
-from isaacsim.core.api.objects import DynamicCuboid
+from isaacsim.core.experimental.materials import PreviewSurfaceMaterial
+from isaacsim.core.experimental.objects import Cube
+from isaacsim.core.experimental.prims import GeomPrim, RigidPrim
 
-DynamicCuboid(
-    prim_path="/dynamic_cube",
-    name="dynamic_cube",
-    position=np.array([0, -1.0, 1.0]),
-    scale=np.array([0.6, 0.5, 0.2]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
+red_material = PreviewSurfaceMaterial("/Materials/red")
+red_material.set_input_values("diffuseColor", [1.0, 0.0, 0.0])
+
+dynamic_cube = Cube(
+    paths="/dynamic_cube",
+    positions=[0, -1.0, 1.0],
+    sizes=0.3,
+    scales=[0.6, 0.5, 0.2],
 )
+dynamic_cube.apply_visual_materials(red_material)
+RigidPrim(paths="/dynamic_cube")
+GeomPrim(paths="/dynamic_cube", apply_collision_apis=True)
 ```
 
 Alternatively, if you want to modify an existing object to have physics and collision properties, you can use the following snippet.
 
 ```python
-import numpy as np
-from isaacsim.core.api.objects import DynamicCuboid
+from isaacsim.core.experimental.prims import GeomPrim, RigidPrim
 
-DynamicCuboid(
-    prim_path="/dynamic_cube",
-    name="dynamic_cube",
-    position=np.array([0, -1.0, 1.0]),
-    scale=np.array([0.6, 0.5, 0.2]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
-)
+RigidPrim(paths="/test_cube")
+GeomPrim(paths="/test_cube", apply_collision_apis=True)
 ```
 
 Click the **Play** button to see the cubes fall under gravity and collide with the ground plane.
@@ -238,53 +268,63 @@ Move, Rotate, and Scale the Cube
 Moving an object using core API:
 
 ```python
-import numpy as np
-from isaacsim.core.api.objects import DynamicCuboid
+from isaacsim.core.experimental.prims import XformPrim
 
-DynamicCuboid(
-    prim_path="/dynamic_cube",
-    name="dynamic_cube",
-    position=np.array([0, -1.0, 1.0]),
-    scale=np.array([0.6, 0.5, 0.2]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
-)
+translate_offset = [1.5, 1.2, 1.0]
+orientation_offset = [0.7, 0.7, 0, 1]
+scale = [1, 1.5, 0.2]
+
+cube_prim = XformPrim(paths="/test_cube")
+cube_prim.set_world_poses(translate_offset, orientation_offset)
+cube_prim.set_local_scales(scale)
 ```
 
 Moving an object using raw USD API:
 
 ```python
-import numpy as np
-from isaacsim.core.api.objects import DynamicCuboid
+import omni.usd
+from pxr import Gf, UsdGeom
 
-DynamicCuboid(
-    prim_path="/dynamic_cube",
-    name="dynamic_cube",
-    position=np.array([0, -1.0, 1.0]),
-    scale=np.array([0.6, 0.5, 0.2]),
-    size=1.0,
-    color=np.array([255, 0, 0]),
-)
+stage = omni.usd.get_context().get_stage()
+cube_prim = stage.GetPrimAtPath("/visual_cube_usd")
+translate_offset = Gf.Vec3f(1.5, -0.2, 1.0)
+rotate_offset = Gf.Vec3f(90, -90, 180)  # Note this is in degrees.
+scale = Gf.Vec3f(1, 1.5, 0.2)
+
+if not cube_prim.HasAttribute("xformOp:translate"):
+    UsdGeom.Xformable(cube_prim).AddTranslateOp().Set(translate_offset)
+else:
+    cube_prim.GetAttribute("xformOp:translate").Set(translate_offset)
+
+if not cube_prim.HasAttribute("xformOp:rotateXYZ"):
+    UsdGeom.Xformable(cube_prim).AddRotateXYZOp().Set(rotate_offset)
+else:
+    cube_prim.GetAttribute("xformOp:rotateXYZ").Set(rotate_offset)
+
+if not cube_prim.HasAttribute("xformOp:scale"):
+    UsdGeom.Xformable(cube_prim).AddScaleOp().Set(scale)
+else:
+    cube_prim.GetAttribute("xformOp:scale").Set(scale)
 ```
 
-Standalone Python
+**Standalone Python**
 
 Launch
 
-The script that runs Part I, [Isaac Sim Basic Usage Tutorial](#isaac-sim-app-intro-quickstart), is located in `standalone_examples/tutorials/getting_started.py`.
+The script that runs Part I, [Isaac Sim Basic Usage Tutorial](Quick_Tutorials.md), is located in `standalone_examples/tutorials/getting_started/getting_started.py`.
 
 To run the script, open a terminal, navigate to the root of the Isaac Sim installation, and run the following command:
 
-Linux
+**Linux**
 
-```python
-./python.sh standalone_examples/tutorials/getting_started.py
+```bash
+./python.sh standalone_examples/tutorials/getting_started/getting_started.py
 ```
 
-Windows
+**Windows**
 
-```python
-python.bat standalone_examples\tutorials\getting_started.py
+```bash
+python.bat standalone_examples\tutorials\getting_started\getting_started.py
 ```
 
 Code Explained
@@ -294,9 +334,9 @@ Code Explained
 The lines inside `getting_started.py` that are relevant to adding a ground plane to the scene are below.
 
 ```python
-from isaacsim.core.api.objects.ground_plane import GroundPlane
+from isaacsim.core.experimental.objects import GroundPlane
 
-GroundPlane(prim_path="/World/GroundPlane", z_position=0)
+GroundPlane("/World/GroundPlane", positions=[0, 0, 0])
 ```
 
 **Add a Light Source**
@@ -306,9 +346,10 @@ You can add a light source to the scene to illuminate the objects in the scene. 
 The lines inside `getting_started.py` that add a Distant Light are:
 
 ```python
-from isaacsim.core.api.objects.ground_plane import GroundPlane
+from isaacsim.core.experimental.objects import DistantLight
 
-GroundPlane(prim_path="/World/GroundPlane", z_position=0)
+distantLight = DistantLight("/DistantLight")
+distantLight.set_intensities(300)
 ```
 
 **Add a Visual Cube**
@@ -318,9 +359,18 @@ A “visual” cube is a cube with no physics properties attached. No mass, no c
 The lines inside `getting_started.py` that add a visual cube to the scene are:
 
 ```python
-from isaacsim.core.api.objects.ground_plane import GroundPlane
+from isaacsim.core.experimental.materials import PreviewSurfaceMaterial
+from isaacsim.core.experimental.objects import Cube
 
-GroundPlane(prim_path="/World/GroundPlane", z_position=0)
+yellow_material = PreviewSurfaceMaterial("/Materials/yellow")
+yellow_material.set_input_values("diffuseColor", [1.0, 1.0, 0.0])
+
+visual_cube = Cube(
+    paths="/visual_cube",
+    positions=[0, 0.5, 1.0],
+    sizes=0.3,
+)
+visual_cube.apply_visual_materials(yellow_material)
 ```
 
 **Add Physics and Collision Properties**
@@ -329,20 +379,24 @@ Common physics properties are mass and inertia matrix, which are the properties 
 
 Physics and collision properties can be added separately, so you can have an object that collides with other objects but does not fall under gravity, or falls under gravity but does not collide with other objects. But in many cases, they are added together.
 
-In the standalone Python script, physics properties can be added to the cube by turning it into a `RigidPrim` object as shown below. This gives the object the ability to fall under gravity.
+With the experimental APIs, you spawn a cube with `Cube`, then apply rigid body and collision by wrapping the prim with `RigidPrim` and `GeomPrim`. The script creates a cube at `/dynamic_cube` and then applies physics and collision to it:
 
 ```python
-from isaacsim.core.api.objects.ground_plane import GroundPlane
+from isaacsim.core.experimental.materials import PreviewSurfaceMaterial
+from isaacsim.core.experimental.objects import Cube
+from isaacsim.core.experimental.prims import GeomPrim, RigidPrim
 
-GroundPlane(prim_path="/World/GroundPlane", z_position=0)
-```
+cyan_material = PreviewSurfaceMaterial("/Materials/cyan")
+cyan_material.set_input_values("diffuseColor", [0.0, 1.0, 1.0])
 
-The snippet below shows the lines that add collision properties, which gives the object the ability to collide with other objects.
-
-```python
-from isaacsim.core.api.objects.ground_plane import GroundPlane
-
-GroundPlane(prim_path="/World/GroundPlane", z_position=0)
+cube = Cube(
+    paths="/dynamic_cube",
+    positions=[0, -0.5, 1.5],
+    sizes=0.3,
+)
+cube.apply_visual_materials(cyan_material)
+RigidPrim(paths="/dynamic_cube")
+GeomPrim(paths="/dynamic_cube", apply_collision_apis=True)
 ```
 
 Move, Rotate, and Scale the Cube
@@ -350,9 +404,13 @@ Move, Rotate, and Scale the Cube
 The snippet below shows the lines that moved the objects in the scene using the core API.
 
 ```python
-from isaacsim.core.api.objects.ground_plane import GroundPlane
+translate_offset = [1.5, 1.2, 1.0]
+orientation_offset = [0.7, 0.7, 0, 1]  # quaternion wxyz
+scale = [1, 1.5, 0.2]
 
-GroundPlane(prim_path="/World/GroundPlane", z_position=0)
+cube_prim = XformPrim(paths="/visual_cube")
+cube_prim.set_world_poses(translate_offset, orientation_offset)
+cube_prim.set_local_scales(scale)
 ```
 
 Save your work.
@@ -361,15 +419,17 @@ You can now proceed to [the next tutorial](Quick_Tutorials.md).
 
 ---
 
+<!-- page: introduction/quickstart_isaacsim_robot | Basic Robot Tutorial -->
+
 # Basic Robot Tutorial
 
-[Basic Robot Tutorial](#isaac-sim-app-intro-quickstart-robot), describes how to add a robot to the stage, move the robot, and examine the robot.
+This tutorial describes how to add a robot to the stage, move the robot, and examine the robot.
 
 You must complete the previous [Isaac Sim Basic Usage Tutorial](Quick_Tutorials.md) before starting this one.
 
 ## Tutorial
 
-GUI
+**GUI**
 
 Add a robot to Stage
 
@@ -388,16 +448,16 @@ Use the Physics Inspector to examine the robot’s joint properties.
 
 Control the Robot
 
-The GUI-based robot controllers are inside the Omniverse visual programming tool, OmniGraphs. There are more involved tutorials about OmniGraph in the [Omnigraph](Omnigraph.md) section. For the purpose of this tutorial, we will generate the graph using a shortcut tool, and then examine the graph in the OmniGraph editor.
+The GUI-based robot controllers are inside the Omniverse visual programming tool, OmniGraphs. There are more involved tutorials about OmniGraph in the [OmniGraph](Omnigraph.md) section. For the purpose of this tutorial, we will generate the graph using a shortcut tool, and then examine the graph in the OmniGraph editor.
 
-1. Open the graph generator by going to **Tools > Robotics > Omnigraph Controllers > Joint Position**.
+1. Open the graph generator by going to **Tools > Robotics > OmniGraph Controllers > Joint Position**.
 2. In the newly appeared **Articulation Position Controller Inputs** popup window, click **Add** for the **Robot Prim** field.
 3. Select **Franka** as the Target.
 4. Click **OK** to generate the graph.
 
 To move the robot:
 
-1. In the Stage tab to the upper right, select **Graph > Position\_Controller**.
+1. In the Stage tab to the upper right, select **Graph > Position_Controller**.
 2. Select the **JointCommandArray** node. You can do this by either selecting the node on the Stage tree, or selecting the node in the graph editor.
 3. In the **Property** tab to the lower right, you can see the joint command values. The **Inputs** under the **Construct Array Node** correspond to joints on the robot, starting with the base joint.
 4. Press **Play** to start the simulation.
@@ -412,28 +472,25 @@ To visualize the generated graph:
 5. Select an array and review the **Stage** and **Property** tabs to see the values associated with each array node.
 6. Select the **Articulation Controller** object in the graph to review its properties.
 
-Extension
+**Extension**
 
 Add a robot to Stage
 
 Start with a new Stage (File > New). To add a robot to the scene, copy-paste the following code snippet into the Script Editor and run it.
 
 ```python
-import carb
-import numpy as np
-from isaacsim.core.prims import Articulation
-from isaacsim.core.utils.stage import add_reference_to_stage
+import isaacsim.core.experimental.utils.stage as stage_utils
+from isaacsim.core.experimental.prims import Articulation, XformPrim
 from isaacsim.storage.native import get_assets_root_path
 
 assets_root_path = get_assets_root_path()
-if assets_root_path is None:
-    carb.log_error("Could not find Isaac Sim assets folder")
-usd_path = assets_root_path + "/Isaac/Robots/FrankaRobotics/FrankaPanda/franka.usd"
-prim_path = "/World/Arm"
+asset_path = assets_root_path + "/Isaac/Robots/FrankaRobotics/FrankaPanda/franka.usd"
+stage_utils.add_reference_to_stage(usd_path=asset_path, path="/World/Arm")
 
-add_reference_to_stage(usd_path=usd_path, prim_path=prim_path)
-arm_handle = Articulation(prim_paths_expr=prim_path, name="Arm")
-arm_handle.set_world_poses(positions=np.array([[0, -1, 0]]))
+arm_transform = XformPrim("/World/Arm")
+arm_transform.set_world_poses(positions=[0.0, 1.0, 0.0])
+
+arm_handle = Articulation("/World/Arm")
 ```
 
 Examine the robot
@@ -443,151 +500,126 @@ Isaac Sim Core API has many function calls to retrieve information about the rob
 Open a new tab in the Script Editor, copy-paste the following code snippet. This can only be run after the previous adding robot step, where `arm_handle` has already been established. Press **Play** before running the snippet. Physics must be running for these commands to work.
 
 ```python
-import carb
-import numpy as np
-from isaacsim.core.prims import Articulation
-from isaacsim.core.utils.stage import add_reference_to_stage
-from isaacsim.storage.native import get_assets_root_path
-
-assets_root_path = get_assets_root_path()
-if assets_root_path is None:
-    carb.log_error("Could not find Isaac Sim assets folder")
-usd_path = assets_root_path + "/Isaac/Robots/FrankaRobotics/FrankaPanda/franka.usd"
-prim_path = "/World/Arm"
-
-add_reference_to_stage(usd_path=usd_path, prim_path=prim_path)
-arm_handle = Articulation(prim_paths_expr=prim_path, name="Arm")
-arm_handle.set_world_poses(positions=np.array([[0, -1, 0]]))
+# Requires physics running (Press Play first). arm_handle from add_franka_to_stage snippet.
+print("Number of joints:", arm_handle.num_dofs)
+print("Joint names:", arm_handle.dof_names)
+positions = arm_handle.get_dof_positions()
+print("Joint positions:", positions)
 ```
 
-Notice when you pressed “Run”, it only prints the state once, even if the simulation is running. You’d have to keep pressing “Run” if you want to see more recent states. If you want to see the information printed at every physics step, you would need to insert these commands into a physics callback that runs at each physics step. We will go more in depth on how time stepping works in the next section [Workflows](Workflows.md).
+Notice when you pressed “Run”, it only prints the state once, even if the simulation is running. You would have to keep pressing “Run” if you want to see more recent states. If you want to see the information printed at every physics step, you would need to insert these commands into a physics callback that runs at each physics step. We will go more in depth on how time stepping works in the next section [Workflows](Workflows.md).
 
 To insert the commands into a physics callback, run the following snippet in a separate tab in the Script Editor.
 
 ```python
-import asyncio
+from isaacsim.core.simulation_manager import IsaacEvents, SimulationManager
 
-from isaacsim.core.api.simulation_context import SimulationContext
 
-async def test():
-    def print_state(dt):
-        joint_positions = arm_handle.get_joint_positions()
-        print("Joint positions: ", joint_positions)
+def print_joint_positions_callback(dt, context):
+    positions = arm_handle.get_dof_positions()
+    print("Joint positions:", positions)
 
-    simulation_context = SimulationContext()
-    await simulation_context.initialize_simulation_context_async()
-    await simulation_context.reset_async()
-    simulation_context.add_physics_callback("printing_state", print_state)
 
-asyncio.ensure_future(test())
+# Store callback_id to remove later if needed
+callback_id = SimulationManager.register_callback(print_joint_positions_callback, IsaacEvents.POST_PHYSICS_STEP)
 ```
 
-Start the simulation by pressing play, then run the snippet. You should see the information printed at every physics step into the terminal.
+Start the simulation by pressing **Play**, then run the snippet. You should see the information printed at every physics step in the terminal.
 
-If printing at every physics step is no longer necessary, you can remove the physics callback by running the following snippet.
+If printing at every physics step is no longer necessary, you can remove the physics callback by running the following snippet. Use the `callback_id` that was returned when you registered the callback.
 
 ```python
-import asyncio
+from isaacsim.core.simulation_manager import SimulationManager
 
-from isaacsim.core.api.simulation_context import SimulationContext
-
-async def test():
-    def print_state(dt):
-        joint_positions = arm_handle.get_joint_positions()
-        print("Joint positions: ", joint_positions)
-
-    simulation_context = SimulationContext()
-    await simulation_context.initialize_simulation_context_async()
-    await simulation_context.reset_async()
-    simulation_context.add_physics_callback("printing_state", print_state)
-
-asyncio.ensure_future(test())
+# callback_id was returned when registering the callback
+SimulationManager.deregister_callback(callback_id)
 ```
 
 Control the Robot
 
 There are many ways to control the robot in Isaac Sim. The lowest level is sending direct joint commands to set position, velocity, and efforts. Here is an example of how to control the robot using the Articulation API at the joint level.
 
-Open a new tab in the Script Editor, copy-paste the following code snippet. This can only be run after the previous adding robot step, where `arm_handle` has already been established. Press **Play** before running the snippet. Physics must be running for these commands to work. We will provide two positions for you to toggle between. If you’ve added the print state snippet above to each physics step, you should be able to see the printed joints numbers change as the robot moves.
+Open a new tab in the Script Editor, copy-paste the following code snippet. This can only be run after the previous “Add a robot to Stage” step, where `arm_handle` has already been established. Press **Play** before running the snippet. Physics must be running for these commands to work. The snippet sets the Franka arm to a target pose. If you have added the print-state callback above, you should see the printed joint values change as the robot moves.
 
 ```python
-import asyncio
+# Move arm to a target pose. arm_handle from add_franka_to_stage snippet.
+# Franka has 9 DOFs: 7 arm joints + 2 finger joints
+arm_handle.set_dof_positions([-1.5, 0.0, 0.0, -1.5, 0.0, 1.5, 0.5, 0.04, 0.04])
 
-from isaacsim.core.api.simulation_context import SimulationContext
-
-async def test():
-    def print_state(dt):
-        joint_positions = arm_handle.get_joint_positions()
-        print("Joint positions: ", joint_positions)
-
-    simulation_context = SimulationContext()
-    await simulation_context.initialize_simulation_context_async()
-    await simulation_context.reset_async()
-    simulation_context.add_physics_callback("printing_state", print_state)
-
-asyncio.ensure_future(test())
+# To reset to default pose:
+# arm_handle.set_dof_positions([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.04, 0.04])
 ```
 
-```python
-# Set all joints to 0
-arm_handle.set_joint_positions([[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]])
+Similar to the examine snippet above, `set_dof_positions` here is executed once when you press “Run”. If you wish to send commands at every physics step, you would need to insert these commands into a physics callback that runs at each physics step.
+
+**Standalone Python**
+
+The script that runs this tutorial is located in `standalone_examples/tutorials/getting_started/getting_started_robot.py`. To run the script, open a terminal, navigate to the root of the Isaac Sim installation, and run the following command:
+
+**Linux**
+
+```bash
+./python.sh standalone_examples/tutorials/getting_started/getting_started_robot.py
 ```
 
-Similar to the `get_joint_positions` function above, the `set_joint_positions` here is only get executed once when you pressed “Run”. If you wish to send commands at every physics step, you would need to insert these commands into a physics callback that runs at each physics step.
+**Windows**
 
-Standalone Python
-
-Recall that the script that runs this tutorial is located in `standalone_examples/tutorials/getting_started_robot.py`. To run the script, open a terminal, navigate to the root of the Isaac Sim installation, and run the following command:
-
-Linux
-
-```python
-./python.sh standalone_examples/tutorials/getting_started_robot.py
-```
-
-Windows
-
-```python
-python.bat standalone_examples\tutorials\getting_started_robot.py
+```bash
+python.bat standalone_examples\tutorials\getting_started\getting_started_robot.py
 ```
 
 Code Explained
 
-Line 14 to 50 in getting\_started\_robot.py script sets up the scene and adds robots to the stage. The script starts by import necessary modules, add the ground plane, set the camera angle, and add two robots — one arm, one mobile —- to the scene, using the same APIs that’s used in the Extension workflow.
+The `getting_started_robot.py` script sets up the scene and adds robots to the stage using the same core API as the Extension workflow. It imports the necessary modules, adds the ground plane and a distant light, sets the camera view, then adds two robots (a Franka arm and a Nova Carter) to the scene.
 
-The notable differences between the Extension workflow Python and Standalone Python are:
+The notable differences between the Extension workflow and Standalone Python are:
 
 **Starting the Simulator at the top**
 
-```python
-from isaacsim import SimulationApp
-
-simulation_app = SimulationApp({"headless": False})  # start the simulation app, with GUI open
-```
-
-**Using a “World” object**
+The standalone script starts the simulation app and sets up the stage (create new stage, ground plane, add Franka and Carter). The following snippet illustrates the pattern: starting the app, then using the experimental API to create the stage and add the robot.
 
 ```python
 from isaacsim import SimulationApp
 
-simulation_app = SimulationApp({"headless": False})  # start the simulation app, with GUI open
+simulation_app = SimulationApp({"headless": False})
+
+import isaacsim.core.experimental.utils.stage as stage_utils
+from isaacsim.core.experimental.objects import GroundPlane
+from isaacsim.core.experimental.prims import Articulation, XformPrim
+from isaacsim.storage.native import get_assets_root_path
+
+assets_root_path = get_assets_root_path()
+stage_utils.create_new_stage()
+GroundPlane("/World/GroundPlane", positions=[0, 0, 0])
+
+asset_path = assets_root_path + "/Isaac/Robots/FrankaRobotics/FrankaPanda/franka.usd"
+stage_utils.add_reference_to_stage(usd_path=asset_path, path="/World/Arm")
+arm_transform = XformPrim("/World/Arm")
+arm_transform.set_world_poses(positions=[0.0, 1.0, 0.0])
+arm = Articulation("/World/Arm")
 ```
 
-We will explain more about the World object in the [Core API Overview](Python_Scripting_and_Tutorials.md). For now, think of it as the object that controls everything about this virtual world, such as physics and rendering stepping, and holding object handles.
+**Stepping the simulation explicitly**
 
-**Stepping the Simulation explicitly**
-
-At the bottom of the script, there is a loop, and a stepping function `my_world.step()` is called every iteration. Inside this stepping function, it move forward a fixed number of rendering and physics calculation.
-
-The script will run for 4 cycles, and at each cycle, the arm and the car will move or stop moving. The car’s joint positions will be printed at every physics step in the last cycle.
+At the bottom of the script, a loop calls `SimulationManager.step()` and `RenderingManager.render()` every iteration to advance physics and rendering. The script runs for 4 cycles; in each cycle the arm and the car move or stop, and the car’s joint positions are printed at every physics step in the last cycle.
 
 ```python
-from isaacsim import SimulationApp
+from isaacsim.core.rendering_manager import RenderingManager
+from isaacsim.core.simulation_manager import SimulationManager
 
-simulation_app = SimulationApp({"headless": False})  # start the simulation app, with GUI open
+# Move the arm
+arm.set_dof_positions([-1.5, 0.0, 0.0, -1.5, 0.0, 1.5, 0.5, 0.04, 0.04])
+
+for _ in range(100):
+    SimulationManager.step()
+    RenderingManager.render()
+    simulation_app.update()
+    # Print joint positions at every physics step
+    joint_positions = arm.get_dof_positions()
+    print("Joint positions:", joint_positions)
 ```
 
-Notice the get\_joint\_positions and set\_joint\_positions functions are the same as the ones that are used in the Extension workflow, but since the stepping is explicit, the commands simply exist as part of the loop and gets executed every physics step by default. This is the main difference between the Extension and Standalone Python workflows. Go to the next section [Workflows](Workflows.md) for more details.
+The `get_dof_positions` and `set_dof_positions` functions are the same as those used in the Extension workflow. Because stepping is explicit in standalone, these commands sit inside the loop and run every physics step by default. This is the main difference between the Extension and Standalone Python workflows. See the next section [Workflows](Workflows.md) for more details.
 
 Save your work.
 
@@ -596,6 +628,8 @@ The next set of recommend tutorials are the GUI reference [Robot Setup Tutorials
 Or, you can continue to the next section to explore use-cases and capabilities of NVIDIA Isaac Sim by accessing a library of examples and demos in [Examples](Examples.md).
 
 ---
+
+<!-- page: introduction/tutorial_list | Tutorial Reference Table -->
 
 # Tutorial Reference Table
 
@@ -613,4 +647,4 @@ The following tutorial series are available in Isaac Sim:
 | [Synthetic Data Generation Tutorials](Synthetic_Data_Generation.md) | Synthetic data generation tutorials with Isaac Sim |
 | [Sensor Tutorials](Sensors.md) | Tutorials for using RTX and PhysX sensors in Isaac Sim |
 | [Motion Generation Tutorial Series](Robot_Simulation.md) | Tutorials for using motion generation in Isaac Sim |
-| [Omnigraph Tutorials](Omnigraph.md) | Tutorials for using the Omnigraph to create and edit graphs in Isaac Sim |
+| [OmniGraph Tutorials](Omnigraph.md) | Tutorials for using the OmniGraph to create and edit graphs in Isaac Sim |

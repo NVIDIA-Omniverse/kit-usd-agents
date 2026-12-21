@@ -12,6 +12,7 @@
 import asyncio
 import logging
 import os
+import threading
 import time
 from typing import Any, Dict, List, Optional
 
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 _DEFAULT_CODE_SEARCH_TIMEOUT_SEC = 120.0
 
 _code_search_service = None
+_code_search_service_lock = threading.Lock()
 
 
 def _code_search_timeout_sec() -> float:
@@ -43,8 +45,10 @@ def _code_search_timeout_sec() -> float:
 def get_code_search_service() -> CodeSearchService:
     """Get or create the global Code Search service instance."""
     global _code_search_service
-    if _code_search_service is None:
-        _code_search_service = CodeSearchService()
+    # Code and test example searches run in worker threads; build the indexes only once.
+    with _code_search_service_lock:
+        if _code_search_service is None:
+            _code_search_service = CodeSearchService()
     return _code_search_service
 
 

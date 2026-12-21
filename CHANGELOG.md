@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The MaaS MCP images (`kit_mcp_maas`, `omni_ui_mcp_maas`,
+  `usd_code_mcp_maas`, `isaacsim_mcp_maas`) were built to embed and rerank
+  through the self-hosted service at `10.34.1.127`, which is retired. CI now
+  builds them with the hosted NVIDIA API backend, like the non-MaaS
+  deployments, so they need `NVIDIA_API_KEY` at runtime. The manual
+  `test-mcp-connectivity` job, which only probed that host, is removed.
+- `get_isaac_sim_instructions` no longer returns instruction sets larger than
+  60 KB whole, which MCP clients cut off (on Isaac Sim 6.0 the ROS 2 "Putting It
+  All Together" SIL tutorial started 86% of the way into `ROS_2.md`). Such sets
+  now return a page index, and the new `pages` argument returns selected docs
+  pages by title or docs path. Pages over the limit are split at their headings.
+  A plain-string `instruction_sets` argument also works again.
+- The four MaaS MCP images (`kit_mcp_maas`, `omni_ui_mcp_maas`,
+  `usd_code_mcp_maas`, `isaacsim_mcp_maas`) now install exactly the versions
+  in their committed `uv.lock` instead of re-resolving dependencies during the
+  Docker build. Re-resolving let each new upstream release break the build
+  (most recently `oci` requiring `urllib3>=2.8.0` against the `urllib3==2.7.0`
+  pin), so no image could be rebuilt for the MaaS deployments. The security
+  floors move from the Dockerfiles into each `pyproject.toml` as uv
+  constraints, and `ovgenai-retrieval` is now part of each lock.
 - Isaac Sim code-example, extension and settings searches now
   return an error naming the embedding model and HTTP status when the
   embedding backend fails (for example a retired model), instead of

@@ -18,10 +18,11 @@
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from ..config import ISAACSIM_VERSION
 from ..services.telemetry import ensure_telemetry_initialized, telemetry
+from .instruction_pages import MAX_INLINE_CHARS, MAX_RESPONSE_CHARS, format_index, has_pages, select_units, split_units
 
 logger = logging.getLogger(__name__)
 
@@ -340,7 +341,7 @@ INSTRUCTION_FILES = {
     },
     "release_notes": {
         "filename": "Release_Notes.md",
-        "description": "Isaac Sim 6.0.0 early developer release notes: Kit SDK, Python, RT 2.0, dependencies",
+        "description": "Isaac Sim release notes, known issues, and migration guides for this release",
         "use_cases": [
             "Review new features and changes",
             "Check breaking changes and deprecations",
@@ -448,7 +449,87 @@ INSTRUCTION_FILES = {
 }
 
 
-async def get_instructions(instruction_sets) -> Dict[str, Any]:
+def _read_instruction_file(instruction_set: str) -> str:
+    """Read one registered instruction file for the configured Isaac Sim version."""
+    instructions_dir = Path(__file__).parent.parent / "data" / ISAACSIM_VERSION / "instructions"
+    file_path = instructions_dir / INSTRUCTION_FILES[instruction_set]["filename"]
+    if not file_path.exists():
+        raise FileNotFoundError(f"Instruction file not found: {INSTRUCTION_FILES[instruction_set]['filename']}")
+    with open(file_path, "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def _render_instruction_set(instruction_set: str, content: str, pages: Optional[List[str]]) -> Dict[str, Any]:
+    """Return the body to serve for one set: the whole file, the requested pages, or a page index.
+
+    A file larger than MAX_INLINE_CHARS is not returned whole (MCP clients truncate large
+    tool output, hiding everything past the cut); its page index is returned instead.
+    """
+    units = split_units(content) if has_pages(content) else []
+    if pages:
+        if not units:
+            # No pages to select from (a hand-written file or a stub): nothing matches here.
+            return {"mode": "index", "body": None, "missing": list(pages), "units": []}
+        selected, missing = select_units(units, pages)
+        if not selected:
+            return {"mode": "index", "body": None, "missing": missing, "units": []}
+        # One unit is the smallest thing that can be requested; serve it even if a code block
+        # kept it over the limit, or the index below would send the caller back to it forever.
+        if len(selected) == 1 or sum(len(u.text) for u in selected) <= MAX_INLINE_CHARS:
+            body = "\n---\n\n".join(u.text for u in selected)
+            return {"mode": "pages", "body": body, "missing": missing, "units": selected}
+        note = (
+            f"The pages matching {pages} total more than {MAX_INLINE_CHARS // 1024} KB. "
+            "Request fewer of the entries below by their exact name or docs path."
+        )
+        return {"mode": "index", "body": note + "\n\n" + format_index(selected), "missing": missing, "units": []}
+    if len(content) <= MAX_INLINE_CHARS or not units:
+        return {"mode": "full", "body": content, "missing": [], "units": units}
+    note = (
+        f"This instruction set is {len(content) // 1024} KB, too large to return whole. "
+        f'Call get_isaac_sim_instructions again with instruction_sets="{instruction_set}" and pages set to '
+        "one or more entries below (by title or docs path), e.g. "
+        f'pages=["{units[0].name}"].'
+    )
+    return {"mode": "index", "body": note + "\n\n" + format_index(units), "missing": [], "units": []}
+
+
+def _fit_response(results: List[Dict[str, Any]]) -> None:
+    """Shrink a multi-set response to MAX_RESPONSE_CHARS, largest set first.
+
+    Each set is capped at MAX_INLINE_CHARS on its own, but several of them together can
+    still pass the client cap. A set that does not fit is replaced by its page index, and
+    if even the indexes are too large, by a pointer to request the set on its own.
+    """
+
+    def total() -> int:
+        # Each set also gets a header with its name and description (see get_instructions).
+        return sum(len(r["rendered"]["body"]) + len(r["metadata"]["description"]) + 120 for r in results)
+
+    for stage in ("index", "omitted"):
+        for r in sorted(results, key=lambda r: -len(r["rendered"]["body"])):
+            if total() <= MAX_RESPONSE_CHARS:
+                return
+            rendered, name = r["rendered"], r["name"]
+            if stage == "index" and rendered["mode"] in ("full", "pages") and rendered["units"]:
+                note = (
+                    f"Left out to keep the combined response under {MAX_RESPONSE_CHARS // 1024} KB. "
+                    f'Request "{name}" on its own, or pick entries below with pages.'
+                )
+                body = note + "\n\n" + format_index(rendered["units"])
+            elif stage == "omitted" and rendered["mode"] != "omitted":
+                body = (
+                    f"Left out to keep the combined response under {MAX_RESPONSE_CHARS // 1024} KB. "
+                    f'Request "{name}" on its own.'
+                )
+            else:
+                continue
+            if len(body) < len(rendered["body"]):
+                rendered.update(mode=stage, body=body, units=[])
+                r["metadata"]["mode"] = stage
+
+
+async def get_instructions(instruction_sets, pages: Optional[List[str]] = None) -> Dict[str, Any]:
     """
     Retrieve specific Isaac Sim system instructions by name.
 
@@ -457,6 +538,9 @@ async def get_instructions(instruction_sets) -> Dict[str, Any]:
             list to list all available instruction sets. Valid keys correspond to
             entries in INSTRUCTION_FILES (e.g. 'robot_setup', 'sensors', 'ros_2',
             'physics', 'synthetic_data_generation', etc.).
+        pages: Optional page titles or docs paths to return from the requested sets
+            instead of whole files. Sets larger than MAX_INLINE_CHARS return a page
+            index when no pages are given.
 
     Returns:
         Dictionary with:
@@ -472,129 +556,78 @@ async def get_instructions(instruction_sets) -> Dict[str, Any]:
     start_time = time.perf_counter()
 
     # Prepare telemetry data
-    telemetry_data = {"instruction_sets": instruction_sets}
+    telemetry_data = {"instruction_sets": instruction_sets, "pages": pages}
 
     success = True
     error_msg = None
 
     try:
         # Handle None input (list all available instructions)
-        if instruction_sets is None:
+        if instruction_sets is None or (isinstance(instruction_sets, list) and len(instruction_sets) == 0):
+            if pages:
+                success = False
+                error_msg = "pages requires instruction_sets: name the set(s) to take the pages from"
+                return {"success": False, "error": error_msg, "result": None}
             return await list_instructions()
 
-        # Handle list input
-        elif isinstance(instruction_sets, list):
-            if len(instruction_sets) == 0:
-                return await list_instructions()
+        if not isinstance(instruction_sets, (str, list)):
+            success = False
+            error_msg = f"instruction_sets must be string, array, or null, got {type(instruction_sets).__name__}"
+            return {"success": False, "error": error_msg, "result": None}
 
-            # Process multiple instruction sets
-            results = []
-            for instruction_set in instruction_sets:
-                if instruction_set not in INSTRUCTION_FILES:
-                    available = list(INSTRUCTION_FILES.keys())
-                    return {
-                        "success": False,
-                        "error": f"Unknown instruction set '{instruction_set}'. Available: {', '.join(available)}",
-                        "result": None,
-                    }
-
-                # Read instruction file
-                instruction_info = INSTRUCTION_FILES[instruction_set]
-                instructions_dir = Path(__file__).parent.parent / "data" / ISAACSIM_VERSION / "instructions"
-                file_path = instructions_dir / instruction_info["filename"]
-
-                if not file_path.exists():
-                    return {
-                        "success": False,
-                        "error": f"Instruction file not found: {instruction_info['filename']}",
-                        "result": None,
-                    }
-
-                with open(file_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-
-                results.append(
-                    {
-                        "name": instruction_set,
-                        "content": content,
-                        "metadata": {
-                            "description": instruction_info["description"],
-                            "use_cases": instruction_info["use_cases"],
-                            "filename": instruction_info["filename"],
-                            "content_length": len(content),
-                            "line_count": content.count("\n") + 1,
-                        },
-                    }
-                )
-
-            # Combine all instruction sets
-            combined_content = []
-            for result in results:
-                combined_content.append(f"# Isaac Sim Instruction: {result['name']}")
-                combined_content.append(f"\n## Description")
-                combined_content.append(f"{result['metadata']['description']}")
-                combined_content.append(f"\n---\n")
-                combined_content.append(result["content"])
-                combined_content.append(f"\n{'='*80}\n")
-
-            return {
-                "success": True,
-                "result": "\n".join(combined_content),
-                "metadata": {
-                    "instruction_sets": [r["name"] for r in results],
-                    "total_sets": len(results),
-                    "combined_length": sum(r["metadata"]["content_length"] for r in results),
-                },
-            }
-
-        # Handle string input (single instruction set)
-        elif isinstance(instruction_sets, str):
-            instruction_set = instruction_sets
-
-            # Validate instruction name
+        single = isinstance(instruction_sets, str)
+        names = [instruction_sets] if single else instruction_sets
+        for instruction_set in names:
             if instruction_set not in INSTRUCTION_FILES:
                 available = list(INSTRUCTION_FILES.keys())
-                return {
-                    "success": False,
-                    "error": f"Unknown instruction set '{instruction_set}'. Available: {', '.join(available)}",
-                    "result": None,
-                }
+                success = False
+                error_msg = f"Unknown instruction set '{instruction_set}'. Available: {', '.join(available)}"
+                return {"success": False, "error": error_msg, "result": None}
 
-            instruction_info = INSTRUCTION_FILES[instruction_set]
-
-            # Get the instructions directory relative to this file
-            instructions_dir = Path(__file__).parent.parent / "data" / "instructions"
-            file_path = instructions_dir / instruction_info["filename"]
-
-            # Check if file exists
-            if not file_path.exists():
-                logger.error(f"Instruction file not found: {file_path}")
-                return {
-                    "success": False,
-                    "error": f"Instruction file not found: {instruction_info['filename']}",
-                    "result": None,
-                }
-
-            # Read the instruction content
+        results = []
+        for instruction_set in names:
             try:
-                with open(file_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-            except Exception as e:
-                logger.error(f"Failed to read instruction file {file_path}: {e}")
-                return {"success": False, "error": f"Failed to read instruction file: {str(e)}", "result": None}
+                content = _read_instruction_file(instruction_set)
+            except FileNotFoundError as e:
+                logger.error(str(e))
+                success = False
+                error_msg = str(e)
+                return {"success": False, "error": error_msg, "result": None}
+            rendered = _render_instruction_set(instruction_set, content, pages)
+            instruction_info = INSTRUCTION_FILES[instruction_set]
+            results.append(
+                {
+                    "name": instruction_set,
+                    "rendered": rendered,
+                    "metadata": {
+                        "name": instruction_set,
+                        "description": instruction_info["description"],
+                        "use_cases": instruction_info["use_cases"],
+                        "filename": instruction_info["filename"],
+                        "content_length": len(content),
+                        "line_count": content.count("\n") + 1,
+                        "mode": rendered["mode"],
+                    },
+                }
+            )
 
-            # Prepare metadata
-            metadata = {
-                "name": instruction_set,
-                "description": instruction_info["description"],
-                "use_cases": instruction_info["use_cases"],
-                "filename": instruction_info["filename"],
-                "content_length": len(content),
-                "line_count": content.count("\n") + 1,
-            }
+        if pages:
+            # A page may live in any of the requested sets; it is only missing if no set has it.
+            missing = [p for p in pages if all(p in r["rendered"]["missing"] for r in results)]
+            if missing:
+                success = False
+                error_msg = (
+                    f"No page matching {missing} in {names}. Call without pages to get the page index "
+                    "of a large set, or check the title/docs path."
+                )
+                return {"success": False, "error": error_msg, "result": None}
+            results = [r for r in results if r["rendered"]["body"] is not None]
 
-            # Format the result with metadata header
-            result = f"""# Isaac Sim Instruction: {instruction_set}
+        if single:
+            instruction_set = names[0]
+            result = results[0]
+            instruction_info = INSTRUCTION_FILES[instruction_set]
+            text = f"""# Isaac Sim Instruction: {instruction_set}
 
 ## Description
 {instruction_info['description']}
@@ -605,18 +638,32 @@ This instruction set is useful for:
 
 ---
 
-{content}"""
+{result['rendered']['body']}"""
+            logger.info(f"Successfully retrieved instruction '{instruction_set}' ({result['rendered']['mode']})")
+            return {"success": True, "result": text, "metadata": result["metadata"]}
 
-            logger.info(f"Successfully retrieved instruction '{instruction_set}' ({metadata['line_count']} lines)")
+        _fit_response(results)
 
-            return {"success": True, "result": result, "metadata": metadata}
+        # Combine all instruction sets
+        combined_content = []
+        for result in results:
+            combined_content.append(f"# Isaac Sim Instruction: {result['name']}")
+            combined_content.append(f"\n## Description")
+            combined_content.append(f"{result['metadata']['description']}")
+            combined_content.append(f"\n---\n")
+            combined_content.append(result["rendered"]["body"])
+            combined_content.append(f"\n{'='*80}\n")
 
-        else:
-            return {
-                "success": False,
-                "error": f"instruction_sets must be string, array, or null, got {type(instruction_sets).__name__}",
-                "result": None,
-            }
+        return {
+            "success": True,
+            "result": "\n".join(combined_content),
+            "metadata": {
+                "instruction_sets": [r["name"] for r in results],
+                "total_sets": len(results),
+                "combined_length": sum(r["metadata"]["content_length"] for r in results),
+                "modes": {r["name"]: r["rendered"]["mode"] for r in results},
+            },
+        }
 
     except Exception as e:
         logger.error(f"Unexpected error retrieving instruction '{instruction_sets}': {e}")

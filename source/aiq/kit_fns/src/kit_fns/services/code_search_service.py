@@ -19,7 +19,7 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import DEFAULT_RAG_TOP_K_CODE, DEFAULT_RERANK_CODE, KIT_VERSION
 from .embedder_service import EmbedderFactory
@@ -69,6 +69,7 @@ class CodeSearchService:
         self.embedder = None
         self._hybrid_code = None  # ovgenai-retrieval HybridRetriever if enabled
         self._hybrid_test = None
+        self._has_test_index = False  # False: test search reuses the code index and filters for tests
 
         # Initialize fallback data
         self.code_examples_data = None
@@ -88,95 +89,75 @@ class CodeSearchService:
             # Create embedder using factory
             self.embedder = EmbedderFactory.create(model="nvidia/nemotron-3-embed-1b")
 
-            # Try to load regular code FAISS index (priority order: regular, all, legacy)
-            code_faiss_loaded = False
-            for mode in ["regular", "all"]:
-                faiss_path = CODE_EXAMPLES_FAISS_PATHS.get(mode)
-                if faiss_path and faiss_path.exists():
-                    try:
-                        from ..utils.faiss_safe import load_faiss_safe
-
-                        self.code_vectorstore = load_faiss_safe(str(faiss_path), self.embedder)
-                        logger.info(f"Successfully loaded code examples FAISS index from {faiss_path} (mode: {mode})")
-                        code_faiss_loaded = True
-                        break
-                    except Exception as e:
-                        logger.error(f"Failed to load code examples FAISS index from {faiss_path}: {e}")
-
-            # Try legacy path if no mode-based database found
-            if not code_faiss_loaded and LEGACY_CODE_EXAMPLES_FAISS_PATH.exists():
-                try:
-                    from ..utils.faiss_safe import load_faiss_safe
-
-                    self.code_vectorstore = load_faiss_safe(str(LEGACY_CODE_EXAMPLES_FAISS_PATH), self.embedder)
-                    logger.info(
-                        f"Successfully loaded code examples FAISS index from legacy path: {LEGACY_CODE_EXAMPLES_FAISS_PATH}"
-                    )
-                    code_faiss_loaded = True
-                except Exception as e:
-                    logger.error(f"Failed to load legacy code examples FAISS index: {e}")
-
-            if not code_faiss_loaded:
+            # Regular code index, priority order: regular, all, legacy
+            code_paths = [
+                CODE_EXAMPLES_FAISS_PATHS.get("regular"),
+                CODE_EXAMPLES_FAISS_PATHS.get("all"),
+                LEGACY_CODE_EXAMPLES_FAISS_PATH,
+            ]
+            code_path, self._hybrid_code, self.code_vectorstore = self._load_code_index(code_paths, "code")
+            if code_path is None:
                 logger.warning("No code examples FAISS database found")
 
-            # Optional hybrid path via ovgenai-retrieval (OVAI_RETRIEVAL_MODE=hybrid)
-            if code_faiss_loaded:
-                try:
-                    from ..utils.hybrid_shim import maybe_load_hybrid
+            # Test index, priority order: tests, all. The bundles hold hundreds of MB,
+            # so a test path that is the code bundle reuses it instead of loading it again.
+            test_paths = [CODE_EXAMPLES_FAISS_PATHS.get("tests"), CODE_EXAMPLES_FAISS_PATHS.get("all")]
+            first_test_path = next((p for p in test_paths if p and p.exists()), None)
+            if (
+                code_path is not None
+                and first_test_path is not None
+                and first_test_path.resolve() == code_path.resolve()
+            ):
+                self._hybrid_test, self.test_vectorstore = self._hybrid_code, self.code_vectorstore
+                self._has_test_index = True
+                logger.info(f"Test examples share the code examples FAISS index at {code_path}")
+            elif first_test_path is not None:
+                test_path, self._hybrid_test, self.test_vectorstore = self._load_code_index(test_paths, "test")
+                self._has_test_index = test_path is not None
 
-                    for _path in [CODE_EXAMPLES_FAISS_PATHS.get(m) for m in ("regular", "all")] + [
-                        LEGACY_CODE_EXAMPLES_FAISS_PATH
-                    ]:
-                        if _path and _path.exists():
-                            self._hybrid_code = maybe_load_hybrid(str(_path), self.embedder, top_k=20)
-                            if self._hybrid_code is not None:
-                                break
-                except Exception as e:
-                    logger.warning(f"Hybrid code retriever init failed: {e}")
-
-            # Try to load test examples FAISS index (priority order: tests, all, use code vectorstore)
-            test_faiss_loaded = False
-            for mode in ["tests", "all"]:
-                faiss_path = CODE_EXAMPLES_FAISS_PATHS.get(mode)
-                if faiss_path and faiss_path.exists():
-                    try:
-                        from ..utils.faiss_safe import load_faiss_safe
-
-                        self.test_vectorstore = load_faiss_safe(str(faiss_path), self.embedder)
-                        logger.info(f"Successfully loaded test examples FAISS index from {faiss_path} (mode: {mode})")
-                        test_faiss_loaded = True
-                        break
-                    except Exception as e:
-                        logger.error(f"Failed to load test examples FAISS index from {faiss_path}: {e}")
-
-            # If no separate test database, use code vectorstore for tests as well
-            if not test_faiss_loaded:
-                if self.code_vectorstore:
-                    self.test_vectorstore = self.code_vectorstore
+            # If no separate test database, use the code index for tests as well
+            if not self._has_test_index:
+                self._hybrid_test, self.test_vectorstore = self._hybrid_code, self.code_vectorstore
+                if code_path is not None:
                     logger.info("Using code examples FAISS database for test searches")
                 else:
                     logger.warning("No test examples FAISS database found")
-
-            # Optional hybrid path for test retriever (falls back to code hybrid when no test bundle)
-            try:
-                from ..utils.hybrid_shim import maybe_load_hybrid
-
-                if test_faiss_loaded:
-                    for _path in [CODE_EXAMPLES_FAISS_PATHS.get(m) for m in ("tests", "all")]:
-                        if _path and _path.exists():
-                            self._hybrid_test = maybe_load_hybrid(str(_path), self.embedder, top_k=20)
-                            if self._hybrid_test is not None:
-                                break
-                if self._hybrid_test is None:
-                    self._hybrid_test = self._hybrid_code
-            except Exception as e:
-                logger.warning(f"Hybrid test retriever init failed: {e}")
 
         except Exception as e:
             logger.error(f"Failed to initialize FAISS: {e}")
             self.code_vectorstore = None
             self.test_vectorstore = None
             self.embedder = None
+
+    def _load_code_index(self, paths: List[Optional[Path]], kind: str) -> Tuple[Optional[Path], Any, Any]:
+        """Load the first loadable bundle in ``paths`` as ``(path, hybrid_retriever, vectorstore)``.
+
+        Only one form is kept per bundle: the hybrid retriever when OVAI_RETRIEVAL_MODE=hybrid
+        loads it, otherwise the LangChain store. Holding both doubles memory for the same bundle.
+        """
+        from ..utils.faiss_safe import check_manifest_embedding_model, load_faiss_safe
+
+        try:
+            from ..utils.hybrid_shim import maybe_load_hybrid
+        except ImportError as e:
+            logger.warning(f"Hybrid {kind} retriever unavailable: {e}")
+            maybe_load_hybrid = None
+
+        for path in paths:
+            if not path or not path.exists():
+                continue
+            try:
+                check_manifest_embedding_model(str(path), self.embedder)
+                hybrid = maybe_load_hybrid(str(path), self.embedder, top_k=20) if maybe_load_hybrid else None
+                if hybrid is not None:
+                    logger.info(f"Loaded hybrid {kind} examples retriever from {path}")
+                    return path, hybrid, None
+                vectorstore = load_faiss_safe(str(path), self.embedder)
+                logger.info(f"Successfully loaded {kind} examples FAISS index from {path}")
+                return path, None, vectorstore
+            except Exception as e:
+                logger.error(f"Failed to load {kind} examples FAISS index from {path}: {e}")
+        return None, None, None
 
     def _load_fallback_data(self) -> None:
         """Load fallback data from extracted methods JSON files."""
@@ -358,6 +339,7 @@ class CodeSearchService:
         """Check if code search data is available."""
         return (
             self.code_vectorstore is not None
+            or self._hybrid_code is not None
             or (self.code_examples_data is not None and len(self.code_examples_data) > 0)
             or (self.test_examples_data is not None and len(self.test_examples_data) > 0)
         )
@@ -503,7 +485,7 @@ class CodeSearchService:
 
                     # If we have a dedicated test database, include all results
                     # If using shared database, filter for test methods
-                    if self.test_vectorstore != self.code_vectorstore:
+                    if self._has_test_index:
                         # Dedicated test database - include all
                         pass
                     else:

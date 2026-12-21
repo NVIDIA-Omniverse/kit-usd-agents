@@ -123,12 +123,10 @@ async def register_search_isaac_sim_code_examples(config: SearchIsaacSimCodeExam
             else:
                 error_msg = result.get("error", "Unknown error")
                 success = False
-                return f"ERROR: {_sanitize_log(error_msg, cap=500)}"
 
         except Exception as e:
-            error_msg = str(e)
+            error_msg = f"Failed to search code examples: {e}"
             success = False
-            return f"ERROR: Failed to search code examples - {error_msg}"
         finally:
             if usage_logger and usage_logger.enabled:
                 try:
@@ -142,6 +140,9 @@ async def register_search_isaac_sim_code_examples(config: SearchIsaacSimCodeExam
                     )
                 except Exception as log_error:
                     logger.warning(f"Failed to log usage for search_code_examples: {log_error}")
+
+        # NAT turns a raised exception into an MCP tool error.
+        raise RuntimeError(_sanitize_log(error_msg or "Unknown error", cap=500))
 
     function_info = FunctionInfo.from_fn(
         search_isaac_sim_code_examples_wrapper,

@@ -313,6 +313,11 @@ async def test_python_code_validation():
 
         # Validate each code block is valid Python
         for idx, code in enumerate(code_blocks):
+            # Hits without full source fall back to the index's 200-character code
+            # preview, which ends in "..." and is cut mid-statement by design.
+            if code.rstrip().endswith("..."):
+                logger.info(f"Skipping truncated code preview {idx + 1} from '{query}'")
+                continue
             total_code_blocks += 1
             try:
                 # Try to parse the code as Python AST

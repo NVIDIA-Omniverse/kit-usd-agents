@@ -169,12 +169,10 @@ async def register_search_isaac_sim_settings(config: SearchIsaacSimSettingsConfi
             else:
                 error_msg = result.get("error", "Unknown error")
                 success = False
-                return f"ERROR: {_sanitize_log(error_msg, cap=500)}"
 
         except Exception as e:
-            error_msg = str(e)
+            error_msg = f"Failed to search settings: {e}"
             success = False
-            return f"ERROR: Failed to search settings - {error_msg}"
         finally:
             # Log usage if enabled
             if usage_logger and usage_logger.enabled:
@@ -189,6 +187,9 @@ async def register_search_isaac_sim_settings(config: SearchIsaacSimSettingsConfi
                     )
                 except Exception as log_error:
                     logger.warning(f"Failed to log usage for search_settings: {log_error}")
+
+        # NAT turns a raised exception into an MCP tool error.
+        raise RuntimeError(_sanitize_log(error_msg or "Unknown error", cap=500))
 
     # Create function info
     function_info = FunctionInfo.from_fn(

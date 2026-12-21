@@ -1,22 +1,17 @@
 # Omniverse and USD
 
-## USD
+Source: Isaac Sim 6.2.0 documentation (https://docs.isaacsim.omniverse.nvidia.com/6.2.0/)
 
 - OpenUSD Fundamentals
-- Working with USD
 - USD Tools
+- Working with USD
 - Robot Schema
-- Composing Robots
-- Applying the Robot Schema
-- Parsing Robot Structure
-- Asset Structure
-
-## Omniverse
-
+- Sensor Schema
 - Commands
-- Registered Actions
+- Omniverse and USD
+- Building C++ USD Plugins Against the Standalone Installer
 
----
+<!-- page: omniverse_usd/open_usd | OpenUSD Fundamentals -->
 
 # OpenUSD Fundamentals
 
@@ -35,18 +30,15 @@ APIs are available for you to set up a scene or tune a robot directly in USD, bu
 Let’s start by creating a basic USD file from code:
 
 ```python
-from pxr import Usd, UsdGeom
-
-stage = Usd.Stage.CreateNew("/path/to/HelloWorld.usda")
 xformPrim = UsdGeom.Xform.Define(stage, "/hello")
 spherePrim = UsdGeom.Sphere.Define(stage, "/hello/world")
-# generic_spherePrim = stage.DefinePrim('/hello/world_generic', 'Sphere')
-stage.GetRootLayer().Save()
+# stage.GetRootLayer().SaveAs('/path/to/hello_world.usda')
+print(stage.GetRootLayer().ExportToString())
 ```
 
-Replacing `/path/to/` with the desired save folder. You can execute this code in the script editor (**Window > Script Editor**) in Isaac Sim, and it yields the following USD file:
+Uncomment the line `stage.GetRootLayer().SaveAs('/path/to/hello_world.usda')` and replace `/path/to/` with the desired save folder, you can execute this code in the script editor (**Window > Script Editor**) in Isaac Sim, and it yields the following USD file:
 
-```python
+```USD
 #usda 1.0
 
 def Xform "hello"
@@ -59,17 +51,17 @@ def Xform "hello"
 
 This example contains a couple of powerful things we can take away from it:
 
-* **Type**: Elements in USD (called *Prims*) have a defined type. In the case of `hello`, it is of type `Xform`, a type used everywhere, and it defines elements that contain a transform in the world. `World` is of type *Sphere*, which represents a primitive geometry.
-* **Composition**: Prims can have *nested prims*. These nested prims are, for all effects, fully defined elements, with their own attributes.
-* **Introspection**: If uncommented, the line `generic_spherePrim = stage.DefinePrim('/hello/world_generic', 'Sphere')` would yield a sphere just like the `/hello/world`. Prim types can be defined directly through their schema name.
-* **Namespaces**: Both *Xform* and *Sphere* are part of the standard pxr namespace *UsdGeom*, a set of types that represent geometry elements in the scene.
+- **Type**: Elements in USD (called *Prims*) have a defined type. In the case of `hello`, it is of type `Xform`, a type used everywhere, and it defines elements that contain a transform in the world. `World` is of type *Sphere*, which represents a primitive geometry.
+- **Composition**: Prims can have *nested prims*. These nested prims are, for all effects, fully defined elements, with their own attributes.
+- **Introspection**: If uncommented, the line `generic_spherePrim = stage.DefinePrim('/hello/world_generic', 'Sphere')` would yield a sphere just like the `/hello/world`. Prim types can be defined directly through their schema name.
+- **Namespaces**: Both *Xform* and *Sphere* are part of the standard pxr namespace *UsdGeom*, a set of types that represent geometry elements in the scene.
 
 You can open this USD file in Isaac Sim in the script editor window with:
 
 ```python
 import omni
 
-omni.usd.get_context().open_stage("/path/to/HelloWorld.usda")
+omni.usd.get_context().open_stage("/path/to/hello_world.usda")
 ```
 
 ### Inspecting and Authoring Properties
@@ -77,9 +69,6 @@ omni.usd.get_context().open_stage("/path/to/HelloWorld.usda")
 With a basic scene, you can start making modifications to the elements. Start by opening and getting the elements from the scene:
 
 ```python
-from pxr import Usd, Vt
-
-stage = Usd.Stage.Open("/path/to/HelloWorld.usda")
 xform = stage.GetPrimAtPath("/hello")
 sphere = stage.GetPrimAtPath("/hello/world")
 print(xform.GetPropertyNames())
@@ -88,7 +77,7 @@ print(sphere.GetPropertyNames())
 
 The output for the code above is:
 
-```python
+```bash
 ['proxyPrim', 'purpose', 'visibility', 'xformOpOrder']
 ['doubleSided', 'extent', 'orientation', 'primvars:displayColor' 'primvars:displayOpacity', 'proxyPrim', 'purpose', 'radius', 'visibility', 'xformOpOrder']
 ```
@@ -98,13 +87,10 @@ USD offers polymorphism. If you review both lists you can see the common attribu
 To update these attributes, you can append the following to the code above:
 
 ```python
-from pxr import Usd, Vt
-
-stage = Usd.Stage.Open("/path/to/HelloWorld.usda")
-xform = stage.GetPrimAtPath("/hello")
-sphere = stage.GetPrimAtPath("/hello/world")
-print(xform.GetPropertyNames())
-print(sphere.GetPropertyNames())
+radiusAttr = sphere.GetAttribute("radius")
+print(radiusAttr.Get())
+radiusAttr.Set(0.50)
+print(radiusAttr.Get())
 ```
 
 Because the stage was still open from the previous sample, you’ll see the sphere reducing from radius 1.0 to 0.5, but it also prints these values in the console.
@@ -114,25 +100,19 @@ To move the sphere to a new position use `xformOpOrder`, which is common to `Xfo
 Our sphere doesn’t have its own, so to create a new one:
 
 ```python
-from pxr import Usd, Vt
-
-stage = Usd.Stage.Open("/path/to/HelloWorld.usda")
-xform = stage.GetPrimAtPath("/hello")
-sphere = stage.GetPrimAtPath("/hello/world")
-print(xform.GetPropertyNames())
-print(sphere.GetPropertyNames())
+translation = Gf.Vec3d(1, 0, 0)
+sphere_xformable = UsdGeom.Xformable(sphere)
+move_sphere_op = sphere_xformable.AddTranslateOp(opSuffix="moveSphereOp")
+move_sphere_op.Set(translation)
 ```
 
 Notice that the sphere has jumped to a new position along the X-axis. Alternatively, you could apply the translation to the parent `xform` instead.
 
 ```python
-from pxr import Usd, Vt
-
-stage = Usd.Stage.Open("/path/to/HelloWorld.usda")
-xform = stage.GetPrimAtPath("/hello")
-sphere = stage.GetPrimAtPath("/hello/world")
-print(xform.GetPropertyNames())
-print(sphere.GetPropertyNames())
+translation = Gf.Vec3d(0, 0, 1)
+xform_xformable = UsdGeom.Xformable(xform)
+move_parent_op = xform_xformable.AddTranslateOp(opSuffix="moveParentOp")
+move_parent_op.Set(translation)
 ```
 
 Verify that you see the sphere jump to a new location, which is the composition of both the parent and child transforms.
@@ -142,13 +122,36 @@ A consequence of the universal nature of USD is that when you fetch a prim by pa
 To create and bind a material to the prim to change its color, first create it:
 
 ```python
-from pxr import Usd, Vt
+# create the material and shader
+material_path = "/hello/material"
+mat_prim = stage.DefinePrim(Sdf.Path(material_path), "Material")
+material_prim = UsdShade.Material.Get(stage, mat_prim.GetPath())
 
-stage = Usd.Stage.Open("/path/to/HelloWorld.usda")
-xform = stage.GetPrimAtPath("/hello")
-sphere = stage.GetPrimAtPath("/hello/world")
-print(xform.GetPropertyNames())
-print(sphere.GetPropertyNames())
+shader_path = stage.DefinePrim(Sdf.Path("{}/Shader".format(material_path)), "Shader")
+shader_prim = UsdShade.Shader.Get(stage, shader_path.GetPath())
+
+with Sdf.ChangeBlock():
+    # connect up the shader graph
+    shader_out = shader_prim.CreateOutput("out", Sdf.ValueTypeNames.Token)
+    material_prim.CreateSurfaceOutput("mdl").ConnectToSource(shader_out)
+    material_prim.CreateVolumeOutput("mdl").ConnectToSource(shader_out)
+    material_prim.CreateDisplacementOutput("mdl").ConnectToSource(shader_out)
+    shader_prim.GetImplementationSourceAttr().Set(UsdShade.Tokens.sourceAsset)
+    shader_prim.SetSourceAsset(Sdf.AssetPath("OmniPBR.mdl"), "mdl")
+    shader_prim.SetSourceAssetSubIdentifier("OmniPBR", "mdl")
+
+    omni.usd.create_material_input(
+        mat_prim,
+        "diffuse_color_constant",
+        Gf.Vec3f(1, 0, 0),
+        Sdf.ValueTypeNames.Color3f,
+    )
+    omni.usd.create_material_input(
+        mat_prim,
+        "emissive_color",
+        Gf.Vec3f(1, 0, 0),
+        Sdf.ValueTypeNames.Color3f,
+    )
 ```
 
 Material color shading is complicated. After creating the prim and appropriate attributes, you must link those attributes and properties together to form a `shader graph` that is processed to produce the desired material effect. After it’s created, the material can then be bound to the prim, thus changing its apparent color in the viewport.
@@ -162,7 +165,7 @@ binding_api.Bind(material)
 
 If you save the stage and examine the USDA file, you can see the material.
 
-```python
+```USD
 #usda 1.0
 
 def Material "material"
@@ -204,17 +207,24 @@ def Material "material"
 and specifically, the `diffuse_color_constant` attribute type. To directly modify this attribute to change the color of our sphere:
 
 ```python
-import omni
-
-omni.usd.get_context().open_stage("/path/to/HelloWorld.usda")
+new_shader = UsdShade.Shader.Get(stage, "/hello/material/Shader")
+new_shader.GetInput("diffuse_color_constant").Set(Gf.Vec3f(0, 0, 1))
 ```
 
 Of course, this level of direct manipulation of USD can become tedious. For situations like this, there are a set of predefined commands through the kit API, which dramatically simplifies working with USD in code. For example, you could have done the following instead:
 
 ```python
-import omni
+omni.kit.commands.execute(
+    "CreateAndBindMdlMaterialFromLibrary",
+    mdl_name="OmniSurface.mdl",
+    mtl_name="OmniSurface",
+    mtl_created_list=["/Looks/OmniSurface"],
+)
 
-omni.usd.get_context().open_stage("/path/to/HelloWorld.usda")
+new_material = UsdShade.Material.Get(stage, "/Looks/OmniSurface")
+
+binding_api = UsdShade.MaterialBindingAPI.Apply(sphere)
+binding_api.Bind(new_material)
 ```
 
 ## Further Reading
@@ -236,7 +246,7 @@ By default, Isaac Sim USD uses the following default units:
 
 For more Isaac Sim conventions, see [Isaac Sim Conventions](Isaac_Sim_Conventions.md).
 
-There are cases when assets coming from different apps follow a different standard. By default, Isaac Sim has enabled the [Metrics Assembler](https://docs.omniverse.nvidia.com/extensions/latest/ext_metrics_assembler.html "(in Omniverse Extensions)"), which automatically converts the asset scale for the distance unit, mass unit, and Up Axis.
+There are cases when assets coming from different apps follow a different standard. By default, Isaac Sim has enabled the [Metrics Assembler](https://docs.omniverse.nvidia.com/extensions/latest/ext_metrics_assembler.html), which automatically converts the asset scale for the distance unit, mass unit, and Up Axis.
 
 For more details about how USD handles units, see [Units in USD](https://docs.omniverse.nvidia.com/usd/latest/learn-openusd/independent/units.html).
 
@@ -280,6 +290,7 @@ with Usd.EditContext(stage, root_layer):
 # Method 2
 stage.SetEditTarget(additional_layer)
 
+
 # Make non-persistent changes to the stage (won't be saved regardless if you call stage.Save)
 
 with Usd.EditContext(stage, session_layer):
@@ -288,14 +299,16 @@ with Usd.EditContext(stage, session_layer):
 
 ### Converting Transform Pose in Position, Orient, Scale
 
-Note
+**Note**
 
-You can use this to create a set\_pose method that receives a transform and applies to the prim.
+You can use this to create a *set_pose* method that receives a transform and applies to the prim.
 
 ```python
+import omni.usd
 from pxr import Gf, Usd, UsdGeom
 
-def convert_ops_from_transform(prim: pxr.UsdPrim):
+
+def convert_ops_from_transform(prim: Usd.Prim):
 
     # Get the Xformable from prim
     xform = UsdGeom.Xformable(prim)
@@ -323,60 +336,7 @@ def convert_ops_from_transform(prim: pxr.UsdPrim):
 
 ---
 
-# Working with USD
-
-## Learning Objectives
-
-This tutorial covers how to:
-
-* save USD stages
-* load and reference existing USD stages
-* Organize stage tree hierarchy
-
-## Saving Options
-
-* **Save**: To save the current USD stage, go to the Menu Bar and click *Files > Save* or *Files > Save As ..* to save as a new file.
-* **Save Flattened As**: Saves the current USD file while merging all components to one mesh.
-* **as .usda files**: You have the option to save as `.usda` file instead of `.usd` file. `.usda` file is a human-readable text file format for the given USD stage.
-* **Collect Assets**: If your current stage used many reference USD stages, materials, and textures from other folders and servers, you must *Collect Assets* to make sure all the external references that are used in your stage get collected in one folder. To do so, save the current USD locally, then find it in the *Content* tab, right-click on it, and select *Collect Asset*.
-
-## Loading Options
-
-* **Open**: To load a USD stage, go to Menu Bar and click *Files > Open*. This opens the USD stage for direct editing.
-* **Add Reference**: *Files > Add Reference* adds a USD file as a reference. Or find the file in the *Content* Tab and drag it into the viewport. You can not edit the referenced USD.
-
-### Set the Stage for a Reference
-
-To demonstrate adding a file as reference, save the current stage with the cube and cylinders as a mock robot.
-First, you must rearrange the rigid bodies on the stage into a hierarchical structure with meaningful names.
-Put all the rigid body parts of the robot under a single [Prim](Glossary.md).
-
-1. Right click inside the *Stage* tab, select *Create > Xform*.
-2. Rename the newly added [Xform](https://docs.omniverse.nvidia.com/utilities/latest/common/glossary-of-terms.html#term-XForm "(in Omniverse Utilities)") to *mock\_robot*. The Prim appears under the *World* prim.
-3. Drag and drop the Cube, both Cylinders, Physics Material, and Looks folder under *mock\_robot*.
-4. Rename the Cube and Cylinders to the body, wheel\_left, and wheel\_right.
-5. Save the stage as an USD file.
-6. Open a new stage.
-7. Load the USD file as a reference, either *Files > Add Reference* or drag the file from *Content* on to the stage. It loads the referenced USD under a Prim withe the same name as the USD filename.
-8. Validate that it loaded everything under the original `World(defaultPrim)`, including `PhysicsScene`, `defaultLight`, and `GroundPlane`. This may not be optimal if you are loading multiple USD references that all have their own version of PhysicsScenes and defaultLights. You cannot delete them on the new stage because they are loaded by reference, but deleting them in the original USD would make it difficult to work within those USD stages.
-
-To have the necessary environment set up in the USD stages but not export them when they are being referenced, you need to move non-referenced items out of the default Prim:
-
-* Select the robot’s parent prim on stage, in this tutorial /mock\_robot.
-* Open the menu *Edit* while the prim is selected, and click on *unparent*.
-* Validate that instead of being under World, mock\_robot is parallel to World.
-* Right-click on the robot prim again on stage, and *Set as a Default Prim*. Save.
-* Open a new stage and load the same file again as a reference, verify that only the robot is imported.
-
-## Summary
-
-In this tutorial, you learned how to save and open USD files.
-
-### Further Readings
-
-More on [File Menu](https://docs.omniverse.nvidia.com/composer/latest/menu_file.html "(in Omniverse USD Composer)"), [Collect Assets](https://docs.omniverse.nvidia.com/extensions/latest/ext_collect.html "(in Omniverse Extensions)"), and others in [Composer](https://docs.omniverse.nvidia.com/composer/latest/index.html "(in Omniverse USD Composer)").
-
----
+<!-- page: omniverse_usd/usd_tools | USD Tools -->
 
 # USD Tools
 
@@ -398,84 +358,214 @@ The Variant Editor provides an interface for adding, removing, and modifying var
 
 ---
 
+<!-- page: omniverse_usd/intro_to_usd | Working with USD -->
+
+# Working with USD
+
+Tool Reference
+
+## Learning Objectives
+
+This tutorial covers how to:
+
+- save USD stages
+- load and reference existing USD stages
+- Organize stage tree hierarchy
+
+## Saving Options
+
+- **Save**: To save the current USD stage, go to the Menu Bar and click *Files > Save* or *Files > Save As ..* to save as a new file.
+- **Save Flattened As**: Saves the current USD file while merging all components to one mesh.
+- **as .usda files**: You have the option to save as `.usda` file instead of `.usd` file. `.usda` file is a human-readable text file format for the given USD stage.
+- **Collect Assets**: If your current stage used many reference USD stages, materials, and textures from other folders and servers, you must *Collect Assets* to make sure all the external references that are used in your stage get collected in one folder. To do so, save the current USD locally, then find it in the *Content* tab, right-click on it, and select *Collect Asset*.
+
+## Loading Options
+
+- **Open**: To load a USD stage, go to Menu Bar and click *Files > Open*. This opens the USD stage for direct editing.
+- **Add Reference**: *Files > Add Reference* adds a USD file as a reference. Or find the file in the *Content* Tab and drag it into the viewport. You can not edit the referenced USD.
+
+### Set the Stage for a Reference
+
+To demonstrate adding a file as reference, save the current stage with the cube and cylinders as a mock robot. First, you must rearrange the rigid bodies on the stage into a hierarchical structure with meaningful names. Put all the rigid body parts of the robot under a single [Prim](Glossary.md).
+
+1. Right click inside the *Stage* tab, select *Create > Xform*.
+2. Rename the newly added [Xform](https://docs.omniverse.nvidia.com/utilities/latest/common/glossary-of-terms.html#term-XForm) to *mock_robot*. The Prim appears under the *World* prim.
+3. Drag and drop the Cube, both Cylinders, Physics Material, and Looks folder under *mock_robot*.
+4. Rename the Cube and Cylinders to the body, wheel_left, and wheel_right.
+5. Save the stage as an USD file.
+6. Open a new stage.
+7. Load the USD file as a reference, either *Files > Add Reference* or drag the file from *Content* on to the stage. It loads the referenced USD under a Prim withe the same name as the USD filename.
+8. Validate that it loaded everything under the original `World(defaultPrim)`, including `PhysicsScene`, `defaultLight`, and `GroundPlane`. This may not be optimal if you are loading multiple USD references that all have their own version of PhysicsScenes and defaultLights. You cannot delete them on the new stage because they are loaded by reference, but deleting them in the original USD would make it difficult to work within those USD stages.
+
+To have the necessary environment set up in the USD stages but not export them when they are being referenced, you need to move non-referenced items out of the default Prim:
+
+- Select the robot’s parent prim on stage, in this tutorial */mock_robot*.
+- Open the menu *Edit* while the prim is selected, and click on *unparent*.
+- Validate that instead of being under *World*, *mock_robot* is parallel to *World*.
+- Right-click on the robot prim again on stage, and *Set as a Default Prim*. Save.
+- Open a new stage and load the same file again as a reference, verify that only the robot is imported.
+
+## Summary
+
+In this tutorial, you learned how to save and open USD files.
+
+### Further Readings
+
+More on [File Menu](https://docs.omniverse.nvidia.com/composer/latest/menu_file.html), [Collect Assets](https://docs.omniverse.nvidia.com/extensions/latest/ext_collect.html), and others in [Composer](https://docs.omniverse.nvidia.com/composer/latest/index.html).
+
+---
+
+<!-- page: omniverse_usd/robot_schema | Robot Schema -->
+
 # Robot Schema
 
-The Robot Schema extends OpenUSD definitions to define robotic structures. While currently experimental, it provides a standardized way to represent robots by building upon USD Common definitions and the Physics Schema for kinematic tree definitions.
+Developer Reference
 
-The schema defines four fundamental Structure Types:
+The Robot Schema extends OpenUSD with a set of applied API schemas that describe robotic structures in a standardized, composable way. It builds on USD Common definitions and the Physics Schema for kinematic tree definitions, providing the canonical representation for robots in Isaac Sim.
 
-In this second revision, we introduce new utilities to the schema to auto-populate the Links and Joints lists, based on the physics of the robot. Additionally, we deprecated the indexed attributes for the DOF offsets, and replaced them with a single attribute list stating the degrees of freedom order. Also, ReferencePointAPI was renamed to SiteAPI.
-We also added metadata to the robot to describe its type, what License it is under, the source of the original asset, and a version control with changelog, in the form of attributes to the Robot API.
+The schema is implemented across two extensions:
+
+- `isaacsim.robot.schema` – Schema definitions, application helpers, and programmatic utilities for traversing and maintaining robot structures.
+- `isaacsim.robot.schema.ui` – Interactive [Robot Inspector Window](Robot_Setup.md) for viewing robot kinematic trees in multiple display modes, selectively masking and bypassing components, anchoring links to the world, and visualizing joint connections in the viewport.
+
+# Schema Overview
+
+The Robot Schema defines five applied API schemas and two typed schema:
+
+| Schema | Purpose |
+| --- | --- |
+| **IsaacRobotAPI** | Root definition applied to the robot’s top-level prim. Holds metadata and ordered lists of links and joints. |
+| **IsaacLinkAPI** | Flags a rigid body (or other simulated body) as a link in the robot composition. |
+| **IsaacJointAPI** | Flags a physics joint as part of the robot composition and carries DOF ordering information. |
+| **IsaacSiteAPI** | Marks a point of interest on the robot (tool mount, sensor location, end-effector frame). |
+| **IsaacAttachmentPointAPI** | Defines attachment points used by surface grippers. |
+| **IsaacNamedPose** | Typed prim schema storing a named joint configuration with an IK target transform, used by the [Robot Poser](Robot_Setup.md). |
+| **IsaacSurfaceGripper** | Typed prim schema for surface-gripper mechanics (grip forces, distances, retry behavior). |
 
 ## Robot API
 
-The `IsaacRobotAPI` serves as the root definition for a robot, describing its complete composition. Applied to the robot’s root prim, it contains:
+`IsaacRobotAPI` is applied to the robot’s root prim and serves as the single source of truth for the robot’s composition and metadata.
 
-1. Description: Metadata describing the robot’s purpose and capabilities
-2. Namespace: Unique identifier namespace for robot component messaging
-3. Links: Ordered list of constituent links, starting with the base link
-4. Joints: Ordered list of connecting joints
-5. Type: The type of robot, such as “Manipulator”, “Humanoid”, “Moving base”, “etc.”
-6. License: The license under which the robot is distributed.
-7. Source: The source of the original asset (e.g., the link to the original asset, or the company/website of the original author)
-8. Version: The version of the robot asset. This should be updated whenever the robot asset is updated, and should be a semantic versioning number.
-9. Changelog: A changelog of the robot asset, with the changes made to the asset over time. This should be updated whenever the robot asset is updated, and should be a list of changes made to the asset.
+**Relationships**
 
-Note
+| Relationship | Description |
+| --- | --- |
+| `isaac:physics:robotLinks` | Ordered list of links that compose the robot, starting with the base link. May include sites interleaved after their parent links. |
+| `isaac:physics:robotJoints` | Ordered list of joints connecting the links. |
+| `isaac:robot:namedPoses` | List of [IsaacNamedPose](Omniverse_and_USD.md) prims defining stored joint configurations for the robot. |
 
-The Links and Joints lists need only contain elements relevant for reporting. The full kinematic tree may contain additional unlisted elements.
+**Attributes**
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `isaac:description` | String | Free-form text describing the robot’s purpose and capabilities. |
+| `isaac:namespace` | String | Unique namespace identifier used for component messaging. |
+| `isaac:robotType` | Token | Category of robot, such as `Manipulator`, `Humanoid`, or `Mobile Base`. |
+| `isaac:license` | Token | License under which the robot asset is distributed. |
+| `isaac:source` | String | URL or reference to the original asset source. |
+| `isaac:version` | String | Semantic version number of the robot asset. |
+| `isaac:changelog` | String[] | Ordered list of change descriptions across asset revisions. |
+
+**Note**
+
+The Links and Joints lists need only contain elements relevant for reporting. The full kinematic tree may contain additional elements not present in these lists.
 
 ## Link API
 
-The Link API describes a single link in the robot and serves as a flag to indicate that the link should be included in the robot composition. This schema should be applied to the bodies of the robot. It contains the following attributes:
+`IsaacLinkAPI` is applied to each body that participates in the robot composition. It acts as a flag indicating that the prim should appear in robot state reporting.
 
-1. Name Override: By default, Isaac Sim will use the prim name as the link name when reporting the robot state. This attribute allows for a custom name to be used.
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `isaac:nameOverride` | String | Optional custom name used instead of the prim name when reporting robot state. |
 
-Links are not limited to Rigid bodies, and could be applied to other types of simulation, such as deformable bodies. Care must be taken when using links on deformable bodies, as it would require an equivalent way to compute the robot state if needed.
+Links are not restricted to rigid bodies. The API can be applied to deformable bodies or other simulation types, though computing robot state from non-rigid links requires custom handling.
 
-All Links used by the robot must have an `IsaacLinkAPI` applied, regardless of whether they are included in the `IsaacRobotAPI` Links list or not.
+All links that belong to the robot must have `IsaacLinkAPI` applied, regardless of whether they appear in the `IsaacRobotAPI` links list.
 
 ## Joint API
 
-The Joint API describes a single joint in the robot and serves as a flag to indicate that the joint should be included in the robot composition. This schema should be applied to the joints of the robot. It contains the following attributes:
+`IsaacJointAPI` is applied to physics joints that participate in the robot composition. It flags the joint for inclusion and carries DOF ordering information.
 
-1. Name Override: By default, Isaac Sim will use the prim name as the joint name when reporting the robot state. This attribute allows for a custom name to be used.
-2. DOF (Degree of Freedom) Offset: For each degree of freedom, we introduce an index offset to the reported state, so we can report all DOF stats as a single flat list. This is useful for composing robots that have multiple degrees of freedom but share a common root joint. There is one attribute per degree of freedom axis. The default value is 0-6, depending on the axis. If the joint represents a single degree of freedom, this attribute can be ignored.
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `isaac:nameOverride` | String | Optional custom name used instead of the prim name when reporting robot state. |
+| `isaac:physics:DofOffsetOpOrder` | Token[] | Ordered list of degree-of-freedom tokens (`TransX`, `TransY`, `TransZ`, `RotX`, `RotY`, `RotZ`) defining the flattened DOF index ordering. Single-DOF joints (revolute, prismatic) and zero-DOF joints (fixed) do not require this attribute. |
 
-All Joints used by the robot must have an `IsaacJointAPI` applied, regardless of whether they are included in the `IsaacRobotAPI` Joints list or not.
+All joints that belong to the robot must have `IsaacJointAPI` applied, regardless of whether they appear in the `IsaacRobotAPI` joints list.
 
-## Site API (Formerly Reference Point API)
+**Note**
 
-The `IsaacSiteAPI` describes points of interest on the robot, for example, attachment points for tools or sensors. This schema should be applied to the points of interest of the robot. It contains the following attributes:
+In prior revisions, per-axis DOF offset attributes (`isaac:physics:Tr_X:DoFOffset`, etc.) were used instead of the token array. These are deprecated. Use `UpdateDeprecatedJointDofOrder` or `UpdateDeprecatedSchemas` to migrate existing assets.
 
-1. Description: A description of the reference point, for example “Tool Attachment Point” or “Sensor Location”.
-2. Forward Axis: The axis that is considered to be the forward direction of the reference point (X, Y, Z).
+## Site API
 
-Note
+`IsaacSiteAPI` describes points of interest on the robot – tool attachment frames, sensor mount locations, end-effector reference frames, and similar.
 
-The Site API replaces the Reference Point API. The Reference Point API is deprecated and not available to be applied to new robots. Robots with Reference Point API applied will still work in this release, but will issue a depreaction warning, and need to be updated to use the Site API.
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `isaac:Description` | String | Description of the site, such as `"Tool Attachment Point"`. |
+| `isaac:forwardAxis` | Token | Axis considered the forward direction of the site (`X`, `Y`, or `Z`). |
+
+Sites are included in the `robotLinks` relationship. They can be placed immediately after their parent link or grouped at the end of the list, controlled by the `sites_last` parameter during population.
+
+**Note**
+
+`IsaacSiteAPI` replaces the deprecated `IsaacReferencePointAPI`. Robots still carrying the old schema will function but emit deprecation warnings. Use `UpdateDeprecatedSchemas` to migrate.
+
+## Named Pose
+
+`IsaacNamedPose` is a typed prim schema (inheriting from `Xform`) that stores a reusable joint configuration for a segment of the robot’s kinematic chain. Each named pose captures the joints between a start link and an end link/site, the corresponding joint values, and the target end-effector transform encoded in the prim’s Xform ops.
+
+Named poses are collected under a `Named_Poses` scope beneath the robot root prim and registered via the `isaac:robot:namedPoses` relationship on `IsaacRobotAPI`. They are created and managed through the [Robot Poser](Robot_Setup.md) UI or programmatically via the `isaacsim.robot.poser` API.
+
+**Relationships**
+
+| Relationship | Description |
+| --- | --- |
+| `isaac:robot:pose:startLink` | The start link of the kinematic chain covered by this pose. |
+| `isaac:robot:pose:endLink` | The end link or site of the kinematic chain. |
+| `isaac:robot:pose:joints` | Ordered list of joint prims in the chain between the start and end links. |
+
+**Attributes**
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `isaac:robot:pose:valid` | Bool | Whether the stored pose represents a valid IK solution. |
+| `isaac:robot:pose:jointValues` | Float[] | Joint values in USD native units (degrees for revolute, meters for prismatic), ordered to match the `joints` relationship. |
+| `isaac:robot:pose:jointFixed` | Bool[] | Per-joint fixed flags. When `True`, the corresponding joint is held constant during IK solving. |
+
+Because `IsaacNamedPose` inherits from `Xform`, its translate and orient ops store the target end-effector pose in the robot’s coordinate frame. Moving the prim in the viewport updates this target, and the [Robot Poser](Robot_Setup.md) can track the prim’s transform in real time to solve IK continuously.
 
 # Composing Robots
 
-Robot compositions can be created by applying the Robot API to each sub-robot’s root prim. The final assembly is achieved by either:
-- Adding a sub-robot’s root prim to the parent robot’s joints and links lists.
-- Selecting specific links and joints from sub-robots
+Robot compositions are built by applying `IsaacRobotAPI` to each sub-robot’s root prim. The final assembly is achieved by either:
+
+- Adding a sub-robot’s root prim to the parent robot’s links and joints lists, which causes the parent to recursively include the sub-robot’s full kinematic tree.
+- Selecting specific links and joints from sub-robots and adding them directly to the parent robot’s lists.
 
 # Applying the Robot Schema
 
-All robots in Isaac Sim’s library and imported through [URDF Importer Extension](Importers_and_Exporters.md) and [MJCF Importer Extension](Importers_and_Exporters.md) will have the Robot Schema applied to them. For robots imported in prior versions of Isaac Sim, the schema will need to be applied manually. To do so, select the root prim of the robot, and in the right panel under the Properties tab, check the + Add button, and select `Isaac -> Robot Schema -> Robot API`. This will apply the robot schema to the root prim, and will automatically apply the Link API and Joint API to the child prims.
+All robots in Isaac Sim’s asset library and those imported through [URDF Importer Extension](Importers_and_Exporters.md) or [MJCF Importer Extension](Importers_and_Exporters.md) have the Robot Schema pre-applied. For robots imported in prior versions or from external sources, the schema must be applied manually.
 
-Properties for the Robot Schema will be displayed in the right panel under the Properties tab, in their appropriate API section in purple.
+## Through the GUI
 
-If the robot is updated over time, there are two options to update the schema: manually add the Link API to new bodies and the Joint API to new joints. Alternatively, apply the schema again to the root prim, which will automatically apply the Link API and Joint API to the child prims.
+1. Select the root prim of the robot in the Stage panel.
+2. In the Properties panel, click the **+ Add** button.
+3. Select **Isaac > Robot Schema > Robot API**.
 
-Note
+This applies `IsaacRobotAPI` to the root prim and automatically traverses the physics articulation to apply `IsaacLinkAPI` and `IsaacJointAPI` to all discovered bodies and joints.
 
-When applying the schema to the robot, if your asset follows the [Asset Structure](Robot_Setup.md) guidelines, be sure to apply it either in the base layer of the robot asset or in a separate robot schema layer, and not directly in the interface layer. The auto-population will require the physics to be authored, so you can temporarily add physics as a sublayer to the base layer, and remove it after the schema is applied and before saving the asset.
+Properties for each schema appear in the Properties panel under their respective API sections (displayed in purple).
 
-## Applying the Robot Schema through code
+If the robot structure changes over time (for instance, new links or joints are added), either manually apply the individual APIs to new prims, or reapply the Robot API to the root prim to re-run automatic population.
 
-The following snippet shows how to apply the robot schema through code in existing assets that do not currently have it. Following the [Asset Structure](Robot_Setup.md) guidelines, we recommend applying the schema in the base layer, or through a layer, so it remains separate from other payloads and is easier to update as the schema evolves. To use this script, open the asset you desire to add the schema to through the interface layer.
+**Note**
+
+When applying the schema, if your asset follows the [Asset Structure](Asset_Structure.md) guidelines, apply it either in the base layer or in a dedicated robot schema layer – not directly in the interface layer. Auto-population requires authored physics, so temporarily add the physics layer as a sublayer during schema application, then remove it before saving.
+
+## Through Code
+
+The following snippet applies the Robot Schema programmatically. Following the [Asset Structure](Asset_Structure.md) guidelines, the schema is authored in a separate layer so it remains independent of other payloads and is easy to update as the schema evolves.
 
 ```python
 import omni.usd
@@ -503,78 +593,345 @@ with pxr.Usd.EditContext(stage, edit_layer):
     # Apply the Robot API to the default prim, and auto-populate the Links and Joints lists
     rs.ApplyRobotAPI(default_prim)
 
+
 edit_layer.Save()
 stage.Save()
 ```
 
+# Editing in the Properties Panel
+
+When a prim with `IsaacRobotAPI` is selected, the Properties panel shows a dedicated **Robot Schema** widget that consolidates the robot metadata, the link/joint relationship lists, and a maintenance toolbar in a single Figma-style layout. The widget is provided by `isaacsim.gui.property` and replaces the generic relationship/attribute editors that previously surfaced these properties.
+
+The widget is split into three collapsible sections.
+
+## Robot Schema (Metadata)
+
+The first collapsible section binds each scalar [Robot API](Omniverse_and_USD.md) attribute to an inline editor.
+
+| Field | Editor | Notes |
+| --- | --- | --- |
+| **Description** | Text field | Free-form text. Updated on field commit (Enter / focus loss). |
+| **License** | Drop-down | Populated from the schema’s `allowedTokens` so only recognized SPDX-style identifiers can be selected. |
+| **Namespace** | Text field | Used for component messaging. |
+| **Robot Type** | Drop-down with **(Other)** entry | Selecting **(Other)** appends a side text field for typing a custom token; selecting any predefined value clears the override. |
+| **Source** | Text field | URL or reference to the original asset. |
+| **Version** | Text field | Semantic version string. |
+| **Changelog** | Inline editable list with **+** and **−** buttons | New entries are prepended; each entry exposes a remove button. The full list is written back as a USD string array. |
+
+## Robot Joints and Robot Links
+
+The next two sections expose the `isaac:physics:robotJoints` and `isaac:physics:robotLinks` relationships as scrollable, drag-reorderable lists.
+
+Each row shows:
+
+- A numeric index (only for direct children, not for sub-robot rows).
+- A grab handle for drag-and-drop reordering. Dragging a row reveals a horizontal drop indicator at the insertion point.
+- The target prim’s display name. Hovering shows a tooltip with the full prim path. Double-clicking selects the prim on the stage.
+- A trailing remove button that drops the entry from the relationship.
+
+### Adding entries
+
+The **Add Joint** and **Add Link** buttons open a stage prim picker pre-filtered to compatible prims:
+
+- **Add Joint** – shows prims with `IsaacJointAPI` or `IsaacRobotAPI`.
+- **Add Link** – shows prims with `IsaacLinkAPI`, `IsaacSiteAPI`, or `IsaacRobotAPI`.
+
+### Sub-robot rows
+
+When a row targets a prim that itself has `IsaacRobotAPI`, a disclosure triangle appears next to the label. Expanding the row displays a read-only, indented preview of that sub-robot’s matching relationship – joints in the joints list, links in the links list. The preview recurses up to four levels deep so deeply nested compositions stay legible.
+
+. Maintenance Toolbar ——————-
+
+Two buttons at the bottom of the widget keep the relationships consistent with the underlying physics articulation and the asset’s layer stack:
+
+| Control | Behavior |
+| --- | --- |
+| **Re-Calculate Robot Tree** | Calls `RecalculateRobotSchema`: rescans the articulation, appends newly discovered links and joints, and removes invalid targets. Existing valid items keep their order. |
+| **Force Update** (checkbox) | When ticked, the next **Re-Calculate Robot Tree** discards the current `robotLinks`/`robotJoints` order and rewrites both relationships from scratch. |
+| **Save to Robot Layer** | Calls `SaveRobotSchemaToRobotLayer` to flush the current order to the layer that authors `IsaacRobotAPI`. Other layers (references, attachments, sublayers) are left untouched. A warning is logged if no authoring layer can be located. |
+
+## Other Robot Schema Widgets
+
+Selecting a prim with one of the other Robot Schema APIs surfaces a focused widget for that schema:
+
+- **Robot Link** (`IsaacLinkAPI`) – exposes the optional `isaac:nameOverride` attribute.
+- **Robot Joint** (`IsaacJointAPI`) – exposes `isaac:nameOverride`, `isaac:physics:DofOffsetOpOrder`, and the `isaac:actuator` flag.
+- **Robot Site** (`IsaacSiteAPI`) – exposes the site description and forward-axis token; available on any `Xformable` prim.
+
+Each widget has a remove button in its header that drops the schema and clears its authored properties. Use the **+ Add** menu’s `Isaac/Robot Schema/...` entries to apply any of these schemas to a new prim.
+
 # Parsing Robot Structure
 
-The robot structure relies on the Physics Schema to define the robot kinematic tree. The robot schema extends the Physics Schema to include the robot composition information. To parse the robot structure, we need to first collect the Links and Joints that make up the robot, and then, from the Robot API, we start to build the robot structure from the first link on the Links list, iterating over the joints based on their connection to the next links. The robot structure should always be a tree. Loops in the hierarchy need to be flagged with the “Exclude from Articulation” attribute in the joints; otherwise, they will be arbitrarily broken during parsing, based on the depth-first search of the hierarchy. In the extension `isaacsim.robot.schema` we provide a set of utility scripts that parse the robot structure and output the Robot Kinematic tree based on the USD data.
+The robot kinematic tree is derived from the Physics Schema augmented with Robot Schema relationships. Parsing proceeds as follows:
+
+1. Collect links from the `robotLinks` relationship on the `IsaacRobotAPI` prim.
+2. Collect joints from the `robotJoints` relationship.
+3. Starting from the first link (the base link), perform a breadth-first traversal through joints to connected links, building a tree.
+
+The tree must be acyclic. Joints that would form loops must have their **Exclude from Articulation** attribute set; otherwise, loops are broken arbitrarily during parsing based on visit order.
 
 ## Example
 
-1. In the Content Browser, drag and drop a UR10e robot Robots/UniversalRobots/ur10e/ur10e.usd into the stage.
-2. On the Variant selection menu at the properties panel, select the Robotiq 2f-140 gripper variant.
+1. In the Content Browser, drag a UR10e robot (`Robots_Multiphysics/UniversalRobots/ur10e/ur10e.usda`) onto the stage.
+2. In the Variant selection menu in the Properties panel, select the Robotiq 2f-140 gripper variant.
 
-1. Open the Script Editor in Window > Script Editor, and run the following script:
+1. Open the Script Editor via **Window > Script Editor** and run:
 
    ```python
    import omni.usd
    from pxr import Usd, UsdGeom
-
+   
    # For legacy reasons, we need to import the schema from the usd.schema.isaac package
    from usd.schema.isaac import robot_schema
-
+   
    stage = omni.usd.get_context().get_stage()
    prim = stage.GetPrimAtPath("/World/ur10e")
-
+   
+   
    robot_tree = robot_schema.utils.GenerateRobotLinkTree(stage, prim)
-
+   
    robot_schema.utils.PrintRobotTree(robot_tree)
    ```
 
-On the console, you should see the following output:
+   The console output:
 
-> 
+   ```c++
+   base_link
+     shoulder_link
+       upper_arm_link
+         forearm_link
+           wrist_1_link
+             wrist_2_link
+               wrist_3_link
+                 robotiq_base_link
+                   left_outer_knuckle
+                     left_outer_finger
+                     left_inner_finger
+                       left_inner_knuckle
+                   right_outer_knuckle
+                     right_outer_finger
+                     right_inner_finger
+                       right_inner_knuckle
+   ```
+
+Note how the gripper appears in the robot structure even though it is a separate sub-robot composed into the UR10e. Select the UR10e prim on the stage to see how the Robot Lists include `ee_link`.
+
+# Utility Functions
+
+The `isaacsim.robot.schema` extension provides a comprehensive set of utility functions in the `utils` module, accessible via:
 
 ```python
-base_link
-   shoulder_link
-      upper_arm_link
-         forearm_link
-            wrist_1_link
-               wrist_2_link
-                  wrist_3_link
-                     robotiq_base_link
-                        left_outer_knuckle
-                           left_outer_finger
-                           left_inner_finger
-                              left_inner_knuckle
-                        right_outer_knuckle
-                           right_outer_finger
-                           right_inner_finger
-                              right_inner_knuckle
+from usd.schema.isaac.robot_schema import utils
 ```
 
-Note how the gripper is included in the robot structure, even though it is not part of the UR10e robot. Select the UR10e prim on the stage, and check how the Robot Lists have `ee_link` listed.
+## Traversal and Tree Generation
 
-## Robot Schema Utility Functions
+| Function | Description |
+| --- | --- |
+| `GenerateRobotLinkTree(stage, robot_link_prim)` | Builds and returns a `RobotLinkNode` tree representing the robot’s kinematic structure. Returns the root node. |
+| `GetAllRobotLinks(stage, robot_link_prim, include_reference_points)` | Returns all links of the robot. Retrieves from schema relationships and supplements with any missing links discovered through articulation traversal. |
+| `GetAllRobotJoints(stage, robot_link_prim, parse_nested_robots)` | Returns all joints of the robot. Retrieves from schema relationships and supplements with any missing joints from articulation traversal. |
+| `GetJointBodyRelationship(joint_prim, bodyIndex)` | Returns the target path for a joint’s body connection (index 0 or 1). Returns `None` if the joint is excluded from articulation. |
+| `GetJointPose(robot_prim, joint_prim)` | Returns the joint’s pose as a 4x4 matrix in the robot’s coordinate frame. |
+| `GetLinksFromJoint(root, joint_prim)` | Given a tree root and a joint, returns two lists: links before the joint (toward the base) and links after the joint (toward the leaves). |
+| `PrintRobotTree(root, indent)` | Prints an indented text representation of the link tree to the console. |
 
-1. `GetAllRobotJoints(stage, robot_link_prim, parse_nested_robots)`: Returns all joints of a robot.
-2. `GetAllRobotLinks(stage, robot_link_prim, include_reference_points)`: Returns all links of a robot.
-3. `GetJointBodyRelationship(joint_prim, bodyIndex)`: Gets the target link for joint’s body connection, by index.
-4. `GetJointPose(robot_prim, joint_prim)`: Returns joint pose in robot’s coordinate system.
-5. `GetLinksFromJoint(root, joint_prim)`: Returns lists of links before/after specified joint.
-6. `GenerateRobotLinkTree(stage, robot_link_prim)`: Generates tree structure of robot links.
-7. `PrintRobotTree(root, indent)`: Prints visual representation of robot link tree.
+The `RobotLinkNode` class (from `isaacsim.robot.schema.utils`) represents a node in the kinematic tree:
+
+| Attribute | Description |
+| --- | --- |
+| `prim` | The USD prim for this link. |
+| `name` | Prim name (or `None`). |
+| `path` | Prim path (or `None`). |
+| `parent` | Parent `RobotLinkNode` (`None` for root). |
+| `children` | List of child `RobotLinkNode` instances. |
+
+## Schema Population
+
+| Function | Description |
+| --- | --- |
+| `PopulateRobotSchemaFromArticulation(stage, robot_prim, articulation_prim, *, detect_sites, sites_last)` | Traverses the physics articulation graph via DFS, applies `IsaacLinkAPI` and `IsaacJointAPI` to discovered prims, and writes the ordered `robotLinks` and `robotJoints` relationships. Optionally detects and applies `IsaacSiteAPI` to leaf Xforms under links. |
+| `RecalculateRobotSchema(stage, robot_prim, articulation_prim, *, detect_sites, sites_last)` | Similar to `PopulateRobotSchemaFromArticulation` but preserves the existing order of valid items. New links and joints are appended; invalid targets are removed. Use this for incremental updates. |
+
+Both functions accept:
+
+- `detect_sites` (bool): When `True`, child Xforms with no children under each link are detected and have `IsaacSiteAPI` applied automatically.
+- `sites_last` (bool): When `False`, detected sites are inserted immediately after their parent link. When `True`, all sites are appended at the end of the links list.
+
+## Site Detection and Management
+
+| Function | Description |
+| --- | --- |
+| `DetectAndApplySites(stage, robot_prim, *, sites_last)` | Scans all links under a robot for child Xforms that qualify as sites (leaf Xforms with no children, no existing APIs). Applies `IsaacSiteAPI` to each. Returns `(all_sites, sites_by_parent_path)`. |
+| `AddSitesToRobotLinks(robot_prim, sites, sites_by_parent, *, sites_last)` | Adds detected sites to the `robotLinks` relationship, either interleaved after their parent link or appended at the end. |
+
+## Validation and Maintenance
+
+| Function | Description |
+| --- | --- |
+| `ValidateRobotSchemaRelationships(robot_prim)` | Checks all targets in `robotLinks` and `robotJoints`. Returns `(valid_links, invalid_links, valid_joints, invalid_joints)`. |
+| `EnsurePrependListForRobotRelationships(robot_prim)` | Rebuilds `robotLinks` and `robotJoints` using USD prepend list operations for correct layering behavior. |
+| `RebuildRelationshipAsPrepend(prim, rel_name, targets)` | Low-level helper that rebuilds a single relationship using prepend list operations. |
+| `UpdateDeprecatedSchemas(robot_prim)` | Traverses the robot subtree and replaces `IsaacReferencePointAPI` with `IsaacSiteAPI`. Also migrates deprecated per-axis DOF offset attributes on joints. |
+| `UpdateDeprecatedJointDofOrder(joint_prim)` | Migrates a single joint’s deprecated per-axis `DoFOffset` attributes to the `DofOffsetOpOrder` token array. Removes the deprecated attributes from the edit layer. |
+
+## Named Pose Query
+
+| Function | Description |
+| --- | --- |
+| `GetAllNamedPoses(stage, robot_prim)` | Returns all [IsaacNamedPose](Omniverse_and_USD.md) prims registered in the robot’s `namedPoses` relationship. |
+| `GetNamedPoseStartLink(named_pose_prim)` | Returns the start link path from the named pose. |
+| `GetNamedPoseEndLink(named_pose_prim)` | Returns the end link / site path from the named pose. |
+| `GetNamedPoseJoints(named_pose_prim)` | Returns the ordered list of joint paths in the pose’s kinematic chain. |
+| `GetNamedPoseJointValues(named_pose_prim)` | Returns the stored joint values array (native USD units). |
+| `GetNamedPoseJointFixed(named_pose_prim)` | Returns the per-joint fixed flags array. |
+| `GetNamedPoseValid(named_pose_prim)` | Returns whether the stored pose is valid. |
+
+For FK, Jacobian, IK, and named-pose CRUD APIs, see [Robot Poser](Robot_Setup.md).
+
+The `isaacsim.robot.schema` extension provides a comprehensive set of utility functions in the `utils` module, accessible via:
+
+```python
+from usd.schema.isaac.robot_schema import utils
+```
+
+## Traversal and Tree Generation
+
+| Function | Description |
+| --- | --- |
+| `GenerateRobotLinkTree(stage, robot_link_prim)` | Builds and returns a `RobotLinkNode` tree representing the robot’s kinematic structure. Returns the root node. |
+| `GetAllRobotLinks(stage, robot_link_prim, include_reference_points)` | Returns all links of the robot. Retrieves from schema relationships and supplements with any missing links discovered through articulation traversal. |
+| `GetAllRobotJoints(stage, robot_link_prim, parse_nested_robots)` | Returns all joints of the robot. Retrieves from schema relationships and supplements with any missing joints from articulation traversal. |
+| `GetJointBodyRelationship(joint_prim, bodyIndex)` | Returns the target path for a joint’s body connection (index 0 or 1). Returns `None` if the joint is excluded from articulation. |
+| `GetJointPose(robot_prim, joint_prim)` | Returns the joint’s pose as a 4x4 matrix in the robot’s coordinate frame. |
+| `GetLinksFromJoint(root, joint_prim)` | Given a tree root and a joint, returns two lists: links before the joint (toward the base) and links after the joint (toward the leaves). |
+| `PrintRobotTree(root, indent)` | Prints an indented text representation of the link tree to the console. |
+
+The `RobotLinkNode` class (from `isaacsim.robot.schema.utils`) represents a node in the kinematic tree:
+
+| Attribute | Description |
+| --- | --- |
+| `prim` | The USD prim for this link. |
+| `name` | Prim name (or `None`). |
+| `path` | Prim path (or `None`). |
+| `parent` | Parent `RobotLinkNode` (`None` for root). |
+| `children` | List of child `RobotLinkNode` instances. |
+
+## Schema Population
+
+| Function | Description |
+| --- | --- |
+| `PopulateRobotSchemaFromArticulation(stage, robot_prim, articulation_prim, *, detect_sites, sites_last)` | Traverses the physics articulation graph via BFS, applies `IsaacLinkAPI` and `IsaacJointAPI` to discovered prims, and writes the ordered `robotLinks` and `robotJoints` relationships. Optionally detects and applies `IsaacSiteAPI` to leaf Xforms under links. |
+| `RecalculateRobotSchema(stage, robot_prim, articulation_prim, *, detect_sites, sites_last)` | Similar to `PopulateRobotSchemaFromArticulation` but preserves the existing order of valid items. New links and joints are appended; invalid targets are removed. Use this for incremental updates. |
+
+Both functions accept:
+
+- `detect_sites` (bool): When `True`, child Xforms with no children under each link are detected and have `IsaacSiteAPI` applied automatically.
+- `sites_last` (bool): When `False`, detected sites are inserted immediately after their parent link. When `True`, all sites are appended at the end of the links list.
+
+## Site Detection and Management
+
+| Function | Description |
+| --- | --- |
+| `DetectAndApplySites(stage, robot_prim, *, sites_last)` | Scans all links under a robot for child Xforms that qualify as sites (leaf Xforms with no children, no existing APIs). Applies `IsaacSiteAPI` to each. Returns `(all_sites, sites_by_parent_path)`. |
+| `AddSitesToRobotLinks(robot_prim, sites, sites_by_parent, *, sites_last)` | Adds detected sites to the `robotLinks` relationship, either interleaved after their parent link or appended at the end. |
+
+## Validation and Maintenance
+
+| Function | Description |
+| --- | --- |
+| `ValidateRobotSchemaRelationships(robot_prim)` | Checks all targets in `robotLinks` and `robotJoints`. Returns `(valid_links, invalid_links, valid_joints, invalid_joints)`. |
+| `EnsurePrependListForRobotRelationships(robot_prim)` | Rebuilds `robotLinks` and `robotJoints` using USD prepend list operations for correct layering behavior. |
+| `RebuildRelationshipAsPrepend(prim, rel_name, targets)` | Low-level helper that rebuilds a single relationship using prepend list operations. |
+| `UpdateDeprecatedSchemas(robot_prim)` | Traverses the robot subtree and replaces `IsaacReferencePointAPI` with `IsaacSiteAPI`. Also migrates deprecated per-axis DOF offset attributes on joints. |
+| `UpdateDeprecatedJointDofOrder(joint_prim)` | Migrates a single joint’s deprecated per-axis `DoFOffset` attributes to the `DofOffsetOpOrder` token array. Removes the deprecated attributes from the edit layer. |
 
 # Asset Structure
 
-Following the guidelines for [Asset Structure](Robot_Setup.md), it is recommended to apply the schema on a separate layer and load it as a sublayer on the robot asset.
+Following the guidelines for [Asset Structure](Asset_Structure.md), apply the Robot Schema on a separate layer and load it as a sublayer on the robot asset. This keeps the schema isolated from physics and geometry payloads, making it straightforward to update as the schema evolves across releases.
 
 ---
 
+<!-- page: omniverse_usd/sensor_schema | Sensor Schema -->
+
+# Sensor Schema
+
+Tool Reference
+
+The Sensor Schema extends OpenUSD with typed prim schemas for the physics-based sensors in Isaac Sim. All sensor schemas inherit from a common `IsaacBaseSensor` base class and are defined in the `isaacsim.robot.schema` extension alongside the [Robot Schema](Omniverse_and_USD.md).
+
+The schema source lives in `source/libraries/isaacsim_usd_schemas/robot/usd/schema/isaac/sensor_schema/SensorSchema.usda`.
+
+## Base Sensor
+
+`IsaacBaseSensor` is the abstract base class for all typed sensor prims. It inherits from `Xformable`, so every sensor has a position and orientation on the stage.
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `enabled` | Bool | Set to `True` to enable this sensor, `False` to disable. |
+
+## Contact Sensor (`IsaacContactSensor`)
+
+`IsaacContactSensor` measures contact forces between the prim it is attached to and other prims in the scene. It inherits from `IsaacBaseSensor`.
+
+See [Contact sensor](Sensors.md) for usage documentation.
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `threshold` | Float2 | Min and max force detected by this sensor, in (kg) * (stage length unit) / (second)^2. |
+| `radius` | Float | Radius of the contact sensor sphere, in stage length units. A value of `-1` uses the prim’s collision geometry. |
+| `color` | Float4 | Color of the contact sensor visualization sphere (R, G, B, A). |
+| `sensorPeriod` | Float | **Deprecated** since `isaacsim.robot.schema` 6.2.0. Only used by the deprecated `isaacsim.sensors.physx` extension. Time between measurements in simulator seconds. |
+
+## IMU Sensor (`IsaacImuSensor`)
+
+`IsaacImuSensor` measures linear acceleration, angular velocity, and orientation of the prim it is attached to. It inherits from `IsaacBaseSensor`.
+
+See [IMU sensor](Sensors.md) for usage documentation.
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `sensorPeriod` | Float | **Deprecated** since `isaacsim.robot.schema` 6.2.0. Only used by the deprecated `isaacsim.sensors.physx` extension. Time between measurements in simulator seconds. |
+| `linearAccelerationFilterWidth` | Int | Number of linear acceleration measurements used in the rolling average filter. |
+| `angularVelocityFilterWidth` | Int | Number of angular velocity measurements used in the rolling average filter. |
+| `orientationFilterWidth` | Int | Number of orientation measurements used in the rolling average filter. |
+
+## Raycast Sensor (`IsaacRaycastSensor`)
+
+`IsaacRaycastSensor` is a physics-raycast-based sensor with explicit per-ray origin offsets, direction vectors, and optional time offsets. It inherits from `IsaacBaseSensor` and is used by the `isaacsim.sensors.experimental.physics` extension.
+
+See [Physics raycast sensor](Sensors.md) for usage documentation.
+
+Origins and directions are specified in the sensor prim’s local coordinate frame. At each physics step the sensor’s world transform is computed from the current rigid-body pose, optionally extrapolated forward using linear/angular velocity when a non-zero `rayTimeOffset` is specified. Each ray’s local origin and direction are then transformed into world space for the raycast.
+
+All attributes are read once when the sensor is first evaluated after simulation starts. Changing attribute values while the simulation is playing has no effect; stop and restart the simulation to pick up changes.
+
+| Attribute | Type | Description |
+| --- | --- | --- |
+| `numRays` | UInt | Number of rays cast by this sensor. `rayOrigins` and `rayDirections` must each have exactly this many elements. |
+| `minRange` | Float | Minimum detection range in stage length units. Rays start at `origin + direction * minRange`. |
+| `maxRange` | Float | Maximum detection range in stage length units. |
+| `rayOrigins` | Float3[] | Per-ray origin translations in the sensor’s local coordinate frame. |
+| `rayDirections` | Float3[] | Per-ray cast direction vectors in the sensor’s local coordinate frame. Vectors are normalized before use. |
+| `rayTimeOffsets` | Float[] | Per-ray time offsets in seconds. When provided, only rays whose time offsets fall within the current physics step’s time window are fired. The sweep period equals `max(rayTimeOffsets)`. If empty, all rays fire every step. |
+| `outputFrameOfReference` | Token | Coordinate frame for hit positions and normals: `SENSOR` (default) or `WORLD`. |
+| `reportHitPrimPaths` | Bool | When `True`, the sensor reading includes the USD prim path of each hit surface. |
+
+## Deprecated Sensor Schemas
+
+The following sensor schemas are defined in `SensorSchema.usda` but are deprecated:
+
+- **IsaacLightBeamSensor** – Deprecated since `isaacsim.robot.schema` 6.2.0. Use `IsaacRaycastSensor` with `isaacsim.sensors.experimental.physics` instead. See [PhysX Lightbeam](Release_Notes.md).
+
+The `IsaacRtxLidarSensorAPI` and `IsaacRtxRadarSensorAPI` are applied API schemas for the RTX sensor pipeline and are not physics-based sensors. See [RTX Sensors](Sensors.md) for RTX sensor documentation.
+
+---
+
+<!-- page: omniverse_usd/omniverse_tools | Commands -->
+
 # Commands
+
+Developer Reference
 
 You can run many of the UI commands through `omni.kit.commands.execute("CommandName", args)`. To find a list of available commands, and what args to use, open **Window > Commands**, then click on `Search Commands`. On the window that appears, you will find an extensive list of all the commands available, and their respective documentation. Each command comes from a source Extension, and enabling/disabling extensions will change the list of available commands.
 
@@ -591,6 +948,10 @@ You can create your own actions using [Kit Action API](https://docs.omniverse.nv
 ```python
 import omni.kit.actions.core
 
+extension_id = "my.extension"
+action_name = "my_action"
+action_function_callable = lambda: None
+
 action_registry = omni.kit.actions.core.get_action_registry()
 action_registry.register_action(
     extension_id,
@@ -604,3 +965,217 @@ action_registry.deregister_action(
     action_name,
 )
 ```
+
+---
+
+<!-- page: omniverse_usd/index | Omniverse and USD -->
+
+# Omniverse and USD
+
+## USD
+
+- [Working with USD](Omniverse_and_USD.md)
+
+## Omniverse
+
+### Related pages
+
+- [Commands](Omniverse_and_USD.md)
+- [OpenUSD Fundamentals](Omniverse_and_USD.md)
+- [Robot Schema](Omniverse_and_USD.md)
+- [Sensor Schema](Omniverse_and_USD.md)
+- [USD Tools](Omniverse_and_USD.md)
+
+---
+
+<!-- page: omniverse_usd/building_cpp_usd_plugins | Building C++ USD Plugins Against the Standalone Installer -->
+
+# Building C++ USD Plugins Against the Standalone Installer
+
+The standalone Isaac Sim installer ships the USD runtime shared libraries (under `extscache/omni.usd.libs-*/bin/`) and the matching Python bindings, but it does not ship the C++ headers or the `pxrConfig.cmake` package-config files needed to compile your own native USD plugins. This page describes a supported workflow for obtaining matching headers and linking native plugins against the USD libraries that Isaac Sim loads at runtime.
+
+If you are developing in-tree against a Kit C++ extension template, use the workflow described in [CLI extension templates](Templates.md) instead. The page below is specifically for building standalone native USD plugins (those discovered and loaded via `Plug::Load()` at runtime) against an installed Isaac Sim package.
+
+## When You Need This
+
+You need this workflow when you are building a C++ USD plugin that must be loaded into a Isaac Sim process, and you are starting from the standalone installer rather than the source repository.
+
+USD discovers your plugin at runtime by walking `PXR_PLUGINPATH_NAME`, parsing its `plugInfo.json`, and then calling `Plug::Load()`. `Plug::Load()` performs a normal `dlopen()` on your shared library, which means your plugin must be ABI-compatible with the USD runtime libraries already loaded in the Isaac Sim process.
+
+## Prerequisites
+
+Inside the standalone installer, locate the bundled packman launcher and the manifest that pins all of Isaac Sim’s external dependencies:
+
+```bash
+<isaac-sim-install>/kit/dev/tools/packman/packman
+<isaac-sim-install>/kit/dev/all-deps.packman.xml
+```
+
+Open `all-deps.packman.xml` and find the `usd-release` dependency entry. It contains an inner `<package>` element whose `name` and `version` attributes identify the exact OpenUSD build that Isaac Sim was compiled against — for example:
+
+```xml
+<dependency name="usd-release">
+    <package name="usd.py312.manylinux_2_35_x86_64.stock.release"
+             version="0.25.11.kit.2-gl.19811"/>
+</dependency>
+```
+
+The `name` is platform- and Python-version-encoded; copy both attributes verbatim into your own packman project file (see below).
+
+You also need the Python development headers that ship inside the installer:
+
+```bash
+<isaac-sim-install>/kit/python/include/python3.XX/
+```
+
+The USD `Ar` and `Tf` headers transitively include Boost.Python via `TfPyObjWrapper`, so even a plugin that does not directly call Python must be able to `#include <Python.h>`.
+
+## Pull Matching USD Dev Artifacts With Packman
+
+Create a small packman project file next to your plugin source — for example, `usd-dev.packman.xml`:
+
+```xml
+<project toolsVersion="6.0">
+  <!--
+    Replace PACKAGE_NAME_FROM_ALL_DEPS and VERSION_FROM_ALL_DEPS with
+    the inner <package> element's name and version copied verbatim
+    from the usd-release entry in
+    <isaac-sim-install>/kit/dev/all-deps.packman.xml.
+  -->
+  <dependency name="usd-release" linkPath="_deps/usd-release">
+    <package name="PACKAGE_NAME_FROM_ALL_DEPS" version="VERSION_FROM_ALL_DEPS"/>
+  </dependency>
+</project>
+```
+
+Then pull the matching dev artifacts using the packman bundled with the installer:
+
+```bash
+<isaac-sim-install>/kit/dev/tools/packman/packman pull \
+    usd-dev.packman.xml --platform linux-x86_64
+```
+
+After `packman pull` finishes, `_deps/usd-release/` will contain the USD development tree:
+
+```bash
+_deps/usd-release/
+  include/
+    pxr/        # OpenUSD C++ headers; in OpenUSD 25.x and later,
+                # Boost.Python is vendored under pxr/external/boost/
+    tbb/        # TBB headers used by USD
+  lib/          # Packman-built USD libraries (do NOT link against these)
+  pxrConfig.cmake
+  cmake/
+```
+
+Use `include/` for compilation. `pxrConfig.cmake` is shipped in the drop, but it transitively `find_dependency()`-loads the `*Config.cmake` files for TBB, MaterialX, Imath, and OpenSubdiv, and the `usd-release` packman drop does not include them. A plain `find_package(pxr REQUIRED)` therefore fails to resolve. The recipe in the next section sidesteps this by pointing CMake at `include/` directly. **Do not** link your plugin against the libraries under `_deps/usd-release/lib/` — see the next section.
+
+## Compile and Link
+
+The build needs:
+
+- Headers from `_deps/usd-release/include/` and from `<isaac-sim-install>/kit/python/include/python3.XX/`.
+- Link directory `<isaac-sim-install>/extscache/omni.usd.libs-*/bin/` (the libraries Isaac Sim loads at runtime), **not** `_deps/usd-release/lib/`.
+- Link libraries `usd_ar`, `usd_sdf`, `usd_tf`, `usd_plug`, `usd_vt` (add more as your plugin requires).
+- Linker flag `-Wl,--no-as-needed` around those libraries.
+
+The same paths and flags apply to any build system, but how each tool expresses them differs — some accept absolute filesystem paths directly, others encourage wrapping pre-built libraries as targets or referencing them through workspace-local paths. Use whatever mechanism is idiomatic for your build system. As an example, in CMake:
+
+```cmake
+cmake_minimum_required(VERSION 3.20)
+project(my_usd_plugin LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Python development headers shipped inside Isaac Sim.
+set(ISAAC_SIM_INSTALL "/path/to/isaac-sim" CACHE PATH "Isaac Sim install root")
+set(ISAAC_SIM_USD_LIBS "${ISAAC_SIM_INSTALL}/extscache/omni.usd.libs-<version>/bin"
+    CACHE PATH "Directory containing libusd_*.so shipped with Isaac Sim")
+set(ISAAC_SIM_PYTHON_INCLUDE "${ISAAC_SIM_INSTALL}/kit/python/include/python3.XX"
+    CACHE PATH "Python development headers shipped inside Isaac Sim")
+
+add_library(my_usd_plugin SHARED my_usd_plugin.cpp)
+
+# Use the packman-pulled headers directly; do not call find_package(pxr).
+# See the prose above for why pxrConfig.cmake is intentionally bypassed.
+target_include_directories(my_usd_plugin PRIVATE
+    "${CMAKE_SOURCE_DIR}/_deps/usd-release/include"
+    "${ISAAC_SIM_PYTHON_INCLUDE}"
+)
+
+# Link against the USD libraries Isaac Sim actually loads at runtime,
+# not the libraries packman pulled. Linking against packman's libs
+# produces a binary that resolves to one set of pxrInternal_v0_* symbols
+# at link time and a (potentially different) set at runtime, which
+# manifests as undefined-symbol errors inside Plug::Load().
+target_link_directories(my_usd_plugin PRIVATE "${ISAAC_SIM_USD_LIBS}")
+target_link_libraries(my_usd_plugin PRIVATE
+    -Wl,--no-as-needed
+    usd_ar
+    usd_sdf
+    usd_tf
+    usd_plug
+    usd_vt
+    -Wl,--as-needed
+)
+```
+
+Two link-line details matter:
+
+1. `-Wl,--no-as-needed` is required around the `usd_*` libraries. Without it, the linker drops any USD library whose symbols are only referenced through the C++ vtable and RTTI of your plugin class — and for any class discovered by `Plug` that is essentially every USD library you depend on. The result is a plugin that links cleanly but fails inside `Plug::Load()` at runtime with undefined-symbol errors against `pxrInternal_v0_*::...`.
+2. The library search path passed to the linker must be `<isaac-sim-install>/extscache/omni.usd.libs-*/bin/`, **not** `_deps/usd-release/lib/`. The packman-pulled libraries are built with the same OpenUSD version but are not necessarily the exact same binaries Isaac Sim ships, and any mismatch (including build flags or symbol versioning) produces silent ABI breakage.
+
+At runtime, set `PXR_PLUGINPATH_NAME` (or place your `plugInfo.json` under a directory USD already scans) so that Isaac Sim discovers your plugin during stage open.
+
+## Plugin Source Requirements
+
+USD’s plugin registration macros (`TF_REGISTRY_FUNCTION`, `TF_REGISTRY_FUNCTION_WITH_TAG`) expand at global namespace scope and reference unqualified `Tf_RegistryInit` and the per-library tag `MFB_ALT_PACKAGE_NAME`. Two source-level requirements are not optional:
+
+1. Define three preprocessor macros at compile time, one per plugin target. They identify the plugin to USD’s registry; the values are conventionally the same short name in three case variants. In CMake, this looks like:
+
+   ```cmake
+   target_compile_definitions(my_usd_plugin PRIVATE
+       MFB_PACKAGE_NAME=myUsdPlugin
+       MFB_ALT_PACKAGE_NAME=myUsdPlugin
+       MFB_PACKAGE_MODULE=MyUsdPlugin
+   )
+   ```
+
+2. Place `PXR_NAMESPACE_USING_DIRECTIVE` near the top of any translation unit that uses `TF_REGISTRY_FUNCTION`, so that the unqualified `Tf_RegistryInit` inside the macro expansion resolves to the OpenUSD inline namespace:
+
+   ```cpp
+   #include <pxr/pxr.h>
+   #include <pxr/base/tf/type.h>
+   #include <pxr/usd/ar/resolver.h>
+   
+   PXR_NAMESPACE_USING_DIRECTIVE
+   
+   class MyResolver : public ArResolver { /* ... */ };
+   
+   TF_REGISTRY_FUNCTION(TfType) {
+       TfType::Define<MyResolver, TfType::Bases<ArResolver>>();
+   }
+   ```
+
+Without either, the plugin will not compile.
+
+## Keeping Headers and Runtime In Sync
+
+OpenUSD encodes its release version in the `pxrInternal_v0_*` inline namespace. A plugin compiled against one OpenUSD release cannot be loaded into a process that links a different OpenUSD release — the mangled symbol names will not match, and you will see undefined-symbol errors inside `Plug::Load()`.
+
+The OpenUSD version shipped inside Isaac Sim can change across releases. The table below records known mappings; always confirm the exact version by inspecting the `usd-release` entry inside the `all-deps.packman.xml` of the installer you are targeting.
+
+| Isaac Sim version | OpenUSD version | Inline namespace (`pxrInternal_v0_*`) |
+| --- | --- | --- |
+| 5.1.0 | 24.05 | `pxrInternal_v0_24_5__pxrReserved__` |
+| 6.0.0 | 25.11 | `pxrInternal_v0_25_11__pxrReserved__` |
+
+**Caution**
+
+The packman approach in this page automatically pulls the matching OpenUSD headers for the installer you target, so you should not need to read the inline-namespace strings yourself. They are listed here only as a diagnostic aid: if you see an undefined symbol that contains `pxrInternal_v0_24_5` but your plugin was compiled against `pxrInternal_v0_25_11`, the headers and runtime are out of sync and the link step is pointing at the wrong USD libraries. Confirm the exact namespace string for your installer with `nm -D --defined-only extscache/omni.usd.libs-*/bin/libusd_tf.so | head` before relying on this table.
+
+## Related
+
+- [CLI extension templates](Templates.md) — in-tree C++ Kit extension development against the Isaac Sim source repository. Use this workflow when you can build inside the repo; use the page above when you can only build against the standalone installer.
+- [USD Tools](Omniverse_and_USD.md) — GUI-side USD tooling shipped with Isaac Sim.

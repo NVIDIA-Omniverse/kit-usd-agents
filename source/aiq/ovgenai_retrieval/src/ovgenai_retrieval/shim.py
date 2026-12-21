@@ -17,10 +17,12 @@ Public env vars (read inside :func:`maybe_load_hybrid`):
 - ``OVAI_FUSION=rrf|semantic_only|lexical_only`` (default ``rrf``)
 - ``OVAI_RERANK=true|false`` (default ``false``, but honors legacy
   ``*_RERANKER_BACKEND`` env vars — see :func:`_rerank_enabled`)
-- ``OVAI_RERANK_BACKEND=cross_encoder|nvidia`` (default derived from legacy
-  ``*_RERANKER_BACKEND`` — ``local`` plus a ``*_LOCAL_RERANKER_URL`` routes to
+- ``OVAI_RERANK_BACKEND=cross_encoder|nvidia|inference_hub`` (default derived from
+  legacy ``*_RERANKER_BACKEND`` — ``local`` plus a ``*_LOCAL_RERANKER_URL`` routes to
   ``nvidia`` with that local NIM URL, ``local`` without a URL falls back to
-  ``cross_encoder``, ``nvidia_api`` → ``nvidia``, otherwise ``cross_encoder``)
+  ``cross_encoder``, ``nvidia_api`` → ``nvidia``, ``inference_hub`` →
+  ``inference_hub``, otherwise ``cross_encoder``). ``inference_hub`` reranks through
+  NVIDIA Inference Hub; see :mod:`ovgenai_retrieval.inference_hub`.
 - ``OVAI_RERANK_MODEL=...`` (default ``cross-encoder/ms-marco-MiniLM-L6-v2``;
   ``NvidiaReranker`` ignores values that don't start with ``nvidia/`` and uses its
   own default, ``nvidia/llama-nemotron-rerank-vl-1b-v2`` — so operators wanting
@@ -107,6 +109,7 @@ def _rerank_backend_default() -> str:
     Mapping (first match wins):
 
     * Legacy ``*_RERANKER_BACKEND=nvidia_api`` → ``nvidia`` (hosted endpoint).
+    * Legacy ``*_RERANKER_BACKEND=inference_hub`` → ``inference_hub``.
     * Legacy ``*_RERANKER_BACKEND=local`` **and** a ``*_LOCAL_RERANKER_URL``
       is set → ``nvidia`` (we re-purpose ``NvidiaReranker`` with the local
       NIM URL threaded through ``base_url`` in :func:`maybe_load_hybrid`).
@@ -124,9 +127,23 @@ def _rerank_backend_default() -> str:
         val = os.environ.get(var, "").strip().lower()
         if val == "nvidia_api" or val == "nvidia":
             return "nvidia"
+        if val == "inference_hub":
+            return "inference_hub"
         if val == "local":
             return "nvidia" if has_local_url else "cross_encoder"
     return "cross_encoder"
+
+
+def _nvidia_rerank_model() -> str:
+    """``OVAI_RERANK_MODEL`` when it names an NVIDIA model, else the NVIDIA default.
+
+    ``OVAI_RERANK_MODEL`` defaults to a sentence-transformers ID, which neither the
+    NVIDIA NIM nor Inference Hub serves.
+    """
+    from ovgenai_retrieval.models import DEFAULT_RERANK_MODEL
+
+    model = os.environ.get("OVAI_RERANK_MODEL", "").strip()
+    return model if model.startswith("nvidia/") else DEFAULT_RERANK_MODEL
 
 
 def _resolve_qe_domains(default_csv: str) -> Optional[set[str]]:
@@ -183,17 +200,27 @@ def maybe_load_hybrid(
         effective_rerank = _rerank_enabled()
         effective_backend = os.environ.get("OVAI_RERANK_BACKEND", "").strip() or _rerank_backend_default()
         effective_model = os.environ.get("OVAI_RERANK_MODEL", "").strip() or "cross-encoder/ms-marco-MiniLM-L6-v2"
+        hub_rerank = effective_backend == "inference_hub"
         retriever = HybridRetriever(
             bundle,
             top_k=top_k,
             fusion=os.environ.get("OVAI_FUSION", "rrf"),
             rerank=effective_rerank,
-            rerank_backend=effective_backend,
+            # HybridRetriever has no Inference Hub backend. Its NvidiaReranker is
+            # lazily initialized, so building with it and swapping below never
+            # touches the hosted NVIDIA endpoint.
+            rerank_backend="nvidia" if hub_rerank else effective_backend,
             rerank_model=effective_model,
             bm25_backend=os.environ.get("OVAI_BM25_BACKEND", "rank_bm25"),
             embedder=embedder,
             qe_domains=_resolve_qe_domains(qe_domains_default),
         )
+
+        if effective_rerank and hub_rerank:
+            from ovgenai_retrieval.inference_hub import InferenceHubReranker
+
+            retriever._reranker = InferenceHubReranker(model=_nvidia_rerank_model())
+            logger.info(f"Rerank routed to Inference Hub model {retriever._reranker.api_model}")
 
         # If the operator's docker-compose set ``*_LOCAL_RERANKER_URL=<NIM>`` ,
         # the HybridRetriever above was built with rerank_backend=nvidia (via
@@ -207,10 +234,7 @@ def maybe_load_hybrid(
             try:
                 from ovgenai_retrieval.rerank import NvidiaReranker
 
-                model = os.environ.get("OVAI_RERANK_MODEL", "").strip()
-                if not model.startswith("nvidia/"):
-                    model = "nvidia/llama-nemotron-rerank-vl-1b-v2"
-                retriever._reranker = NvidiaReranker(model=model, base_url=local_rerank_url)
+                retriever._reranker = NvidiaReranker(model=_nvidia_rerank_model(), base_url=local_rerank_url)
                 logger.info(f"Rerank routed to local NIM at {local_rerank_url}")
             except Exception as e:
                 logger.warning(

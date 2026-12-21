@@ -31,7 +31,7 @@ except ImportError:
     NVIDIA_EMBEDDINGS_AVAILABLE = False
 
 # Environment variable to control embedder backend
-ENV_EMBEDDER_BACKEND = "KIT_EMBEDDER_BACKEND"  # "nvidia_api" or "local"
+ENV_EMBEDDER_BACKEND = "KIT_EMBEDDER_BACKEND"  # "nvidia_api", "local" or "inference_hub"
 ENV_LOCAL_EMBEDDER_URL = "KIT_LOCAL_EMBEDDER_URL"  # URL for local embedder
 
 
@@ -158,11 +158,12 @@ class EmbedderFactory:
         Args:
             api_key: NVIDIA API key (used for nvidia_api backend)
             model: Model name to use
-            backend: Embedder backend ("nvidia_api" or "local"), defaults to environment variable
+            backend: Embedder backend ("nvidia_api", "local" or "inference_hub"), defaults to
+                environment variable. "inference_hub" reads its key from INFERENCE_HUB_API_KEY.
             local_url: Local embedder URL (used for local backend), defaults to environment variable
 
         Returns:
-            Embedder instance (either NVIDIAEmbeddings or LocalEmbedder)
+            Embedder instance (NVIDIAEmbeddings, LocalEmbedder or InferenceHubEmbedder)
 
         Raises:
             RuntimeError: If required backend is not available
@@ -200,8 +201,15 @@ class EmbedderFactory:
             logger.info("Using NVIDIA API embedder")
             return NVIDIAEmbeddings(model=model, nvidia_api_key=api_key, truncate="END")
 
+        elif backend == "inference_hub":
+            from ovgenai_retrieval.inference_hub import InferenceHubEmbedder
+
+            embedder = InferenceHubEmbedder(model=model)
+            logger.info(f"Using NVIDIA Inference Hub embedder ({embedder.api_model})")
+            return embedder
+
         else:
-            raise ValueError(f"Unknown embedder backend: {backend}. " f"Must be 'nvidia_api' or 'local'")
+            raise ValueError(f"Unknown embedder backend: {backend}. Must be 'nvidia_api', 'local' or 'inference_hub'")
 
     @staticmethod
     def get_instance(

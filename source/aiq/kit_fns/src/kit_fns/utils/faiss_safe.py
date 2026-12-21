@@ -169,6 +169,24 @@ def load_faiss_safe(
     return FAISS(embeddings, index, docstore, index_to_id, **kwargs)
 
 
+def check_manifest_embedding_model(folder_path: str, embeddings: Any) -> None:
+    """Raise ``ValueError`` if ``manifest.json`` records a different embedding model than ``embeddings``.
+
+    The same model guard as :func:`load_faiss_safe`, for loaders that read the bundle without it.
+    """
+    model = getattr(embeddings, "model", None)
+    manifest_path = Path(folder_path) / "manifest.json"
+    if not isinstance(model, str) or not manifest_path.exists():
+        return
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_model = (manifest.get("embeddings") or {}).get("model")
+    if manifest_model != model:
+        raise ValueError(
+            f"Embedding model mismatch in {folder_path}: index was built with "
+            f"{manifest_model!r}, configured model is {model!r}. Reindex this bundle."
+        )
+
+
 def _extract_docstore_dict(docstore: Any) -> dict:
     """Pull the ``{id: Document}`` mapping out of a docstore, across LangChain versions."""
     for attr in ("_dict", "dict"):

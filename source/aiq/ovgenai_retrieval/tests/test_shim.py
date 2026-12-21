@@ -220,6 +220,89 @@ def test_rerank_backend_default_local_with_url_routes_to_nvidia(monkeypatch):
     assert _rerank_backend_default() == "nvidia"
 
 
+def test_rerank_backend_default_from_legacy_inference_hub(monkeypatch):
+    monkeypatch.setenv("KIT_RERANKER_BACKEND", "inference_hub")
+    assert _rerank_backend_default() == "inference_hub"
+
+
+def test_rerank_enabled_by_legacy_inference_hub(monkeypatch):
+    monkeypatch.setenv("KIT_RERANKER_BACKEND", "inference_hub")
+    assert _rerank_enabled() is True
+
+
+def _patch_for_hub_swap(captured, swapped):
+    class _FakeHubReranker:
+        def __init__(self, model):
+            swapped["model"] = model
+            self.api_model = f"nvidia/{model}"
+
+    class _FakeHybrid:
+        def __init__(self, bundle, **kw):
+            captured.update(kw)
+            self._reranker = "ORIGINAL"
+
+    import ovgenai_retrieval as _r
+    import ovgenai_retrieval.inference_hub as _hub
+
+    return (
+        patch.multiple(_r, load_bundle=lambda *a, **k: "FAKE", HybridRetriever=_FakeHybrid),
+        patch.object(_hub, "InferenceHubReranker", _FakeHubReranker),
+    )
+
+
+def test_maybe_load_hybrid_maas_image_env_routes_rerank_to_inference_hub(monkeypatch):
+    """The MaaS images set only ``KIT_RERANKER_BACKEND=inference_hub`` and
+    ``OVAI_RERANK_MODEL=nvidia/...``. That must enable rerank and swap in the hub
+    reranker, building HybridRetriever with a backend it knows."""
+    monkeypatch.delenv("OVAI_RETRIEVAL_MODE", raising=False)
+    monkeypatch.setenv("KIT_RERANKER_BACKEND", "inference_hub")
+    monkeypatch.setenv("OVAI_RERANK_MODEL", "nvidia/llama-nemotron-rerank-vl-1b-v2")
+
+    captured: dict = {}
+    swapped: dict = {}
+    hybrid_patch, hub_patch = _patch_for_hub_swap(captured, swapped)
+    with hybrid_patch, hub_patch:
+        retriever = maybe_load_hybrid("/whatever", embedder=None, qe_domains_default="kit,ui")
+
+    assert captured.get("rerank") is True
+    assert captured.get("rerank_backend") == "nvidia"
+    assert retriever._reranker != "ORIGINAL"
+    assert swapped["model"] == "nvidia/llama-nemotron-rerank-vl-1b-v2"
+
+
+def test_maybe_load_hybrid_explicit_inference_hub_backend_uses_default_model(monkeypatch):
+    """``OVAI_RERANK_MODEL`` unset defaults to a cross-encoder ID; the hub reranker
+    must fall back to the NVIDIA default instead."""
+    monkeypatch.delenv("OVAI_RETRIEVAL_MODE", raising=False)
+    monkeypatch.setenv("OVAI_RERANK", "true")
+    monkeypatch.setenv("OVAI_RERANK_BACKEND", "inference_hub")
+
+    captured: dict = {}
+    swapped: dict = {}
+    hybrid_patch, hub_patch = _patch_for_hub_swap(captured, swapped)
+    with hybrid_patch, hub_patch:
+        maybe_load_hybrid("/whatever", embedder=None, qe_domains_default="kit,ui")
+
+    assert captured.get("rerank_backend") == "nvidia"
+    assert swapped["model"] == "nvidia/llama-nemotron-rerank-vl-1b-v2"
+
+
+def test_maybe_load_hybrid_inference_hub_respects_rerank_off(monkeypatch):
+    monkeypatch.delenv("OVAI_RETRIEVAL_MODE", raising=False)
+    monkeypatch.setenv("OVAI_RERANK", "false")
+    monkeypatch.setenv("KIT_RERANKER_BACKEND", "inference_hub")
+
+    captured: dict = {}
+    swapped: dict = {}
+    hybrid_patch, hub_patch = _patch_for_hub_swap(captured, swapped)
+    with hybrid_patch, hub_patch:
+        retriever = maybe_load_hybrid("/whatever", embedder=None, qe_domains_default="kit,ui")
+
+    assert captured.get("rerank") is False
+    assert retriever._reranker == "ORIGINAL"
+    assert swapped == {}
+
+
 def test_legacy_local_rerank_url_finds_first_non_empty(monkeypatch):
     monkeypatch.setenv("KIT_LOCAL_RERANKER_URL", "")
     monkeypatch.setenv("ISAACSIM_LOCAL_RERANKER_URL", "https://nim:8000/v1/ranking")
